@@ -13,14 +13,15 @@ const SOLID_D := 128 # density at or above this is ground
 const DENS_K := 50.0 # density change per metre of height
 const EDGE_H := 8.0 # terrain flattens to this at the border, meeting the far plane
 
-enum { AIR, GRASS, DIRT, STONE, BEDROCK, TRUNK, PLANK, BRICK, RUIN }
-const HP: Array[int] = [0, 40, 40, 75, 0, 50, 80, 250, 60]
+enum { AIR, GRASS, DIRT, STONE, BEDROCK, TRUNK, PLANK, BRICK, RUIN, GEN, BATTERY, LIGHT, SENTRY }
+const HP: Array[int] = [0, 40, 40, 75, 0, 50, 80, 250, 60, 180, 120, 50, 200]
 ## Extra path cost for walkers to chew through each block.
-const BREACH: Array[int] = [0, 80, 80, 100, 130, 80, 45, 90, 45]
+const BREACH: Array[int] = [0, 80, 80, 100, 130, 80, 45, 90, 45, 60, 50, 40, 60]
 
 var vox := PackedByteArray()
 var den := PackedByteArray() # terrain density, sampled at cell centres
 var next_cell := PackedInt32Array() # flow field: cell index -> next cell toward the Box, or -1
+var ruins: Array[Vector3i] = [] # host only: ruin centres, for loot
 var hit_wall := false
 var hit_floor := false
 var hit_ceil := false
@@ -34,7 +35,7 @@ var _trees := {} # trunk cell index -> tree node
 var _mats: Array[Material] = []
 var _flow_task := -1
 var _flow_dirty := false
-var _flow_goal := -1
+var _flow_goals := {} # cell index -> starting cost
 var _flow_out := PackedInt32Array()
 var _flow_time := 0.0
 
@@ -168,6 +169,7 @@ func _column(x: int, z: int, h: float) -> void:
 
 func _ruin(cx: int, cz: int, rng: RandomNumberGenerator) -> void:
 	var base := top_y(cx, cz)
+	ruins.append(Vector3i(cx, base, cz))
 	for dx in range(-7, 8):
 		for dz in range(-6, 7):
 			var x := cx + dx
@@ -278,10 +280,10 @@ func _process(dt: float) -> void:
 		WorkerThreadPool.wait_for_task_completion(_flow_task)
 		_flow_task = -1
 		next_cell = _flow_out
-	if _flow_task < 0 and _flow_dirty and _flow_goal >= 0 and _flow_time > .4:
+	if _flow_task < 0 and _flow_dirty and not _flow_goals.is_empty() and _flow_time > .4:
 		_flow_dirty = false
 		_flow_time = 0.0
-		_flow_task = WorkerThreadPool.add_task(_flow_job.bind(vox.duplicate(), _flow_goal))
+		_flow_task = WorkerThreadPool.add_task(_flow_job.bind(vox.duplicate(), _flow_goals.duplicate()))
 
 
 func _apply_chunk(k: Vector2i, out: Array) -> void:
@@ -312,20 +314,22 @@ func _apply_chunk(k: Vector2i, out: Array) -> void:
 	mesh_ms = out[5]
 
 
-func set_goal(c: Vector3i) -> void:
-	_flow_goal = idx(c.x, c.y, c.z)
-	_flow_dirty = true
+## Several targets at once: walkers pick whichever is cheapest to reach.
+func set_goals(goals: Dictionary) -> void:
+	if goals != _flow_goals:
+		_flow_goals = goals
+		_flow_dirty = true
 
 
-func _flow_job(v: PackedByteArray, goal: int) -> void:
+func _flow_job(v: PackedByteArray, goals: Dictionary) -> void:
 	var t := Time.get_ticks_usec()
-	_flow_out = _flow(v, goal)
+	_flow_out = _flow(v, goals)
 	flow_ms = (Time.get_ticks_usec() - t) / 1000.0
 
 
 ## Dijkstra outward from the Box over every standable cell, using cost buckets.
 ## Solid blocks can be entered for a price, so sealed forts still have a route: through the wall.
-static func _flow(v: PackedByteArray, goal: int) -> PackedInt32Array:
+static func _flow(v: PackedByteArray, goals: Dictionary) -> PackedInt32Array:
 	# Thread-local copy: sharing the const array with the main thread slows both down.
 	var breach := PackedInt32Array(BREACH)
 	var nxt := PackedInt32Array()
@@ -338,8 +342,11 @@ static func _flow(v: PackedByteArray, goal: int) -> PackedInt32Array:
 	var buckets: Array = []
 	for i in 512:
 		buckets.append([])
-	buckets[0].append(goal)
-	var pending := 1
+	var pending := 0
+	for goal: int in goals: # starting costs must stay under 512
+		buckets[goals[goal]].append(goal)
+		dist[goal] = maxi(1, goals[goal])
+		pending += 1
 	var cost := 0
 	while pending > 0:
 		var bk: Array = buckets[cost & 511]
@@ -508,7 +515,7 @@ func raycast(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 			var prev := Vector3i((p + n * .5).floor())
 			while block(prev) != AIR and prev.y < SY - 1:
 				prev.y += 1
-			return {cell = c, prev = prev, dist = t}
+			return {cell = c, prev = prev, dist = t, normal = n}
 		t += .2
 	return best
 
@@ -527,7 +534,7 @@ func _ray_built(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	while t <= reach:
 		var b := block(c)
 		if b > TRUNK or (b == TRUNK and _ray_near_trunk(from, dir, c)):
-			return {cell = c, prev = prev, dist = t}
+			return {cell = c, prev = prev, dist = t, normal = Vector3(prev - c) if prev != c else -dir}
 		prev = c
 		var a := side.min_axis_index()
 		t = side[a]

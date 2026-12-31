@@ -1,6 +1,6 @@
 # SLOP HUNTER DX: Design Doc
 
-**Status:** building the tech test (step 1 of the build order). Items marked *(proposed)* are still up for debate.
+**Status:** MVP playable: a full run from first wave to final boss on one map. Items marked *(proposed)* are still up for debate.
 
 ## Pitch
 
@@ -50,7 +50,7 @@ A run:
 1. **Drop in.** Open terrain, basic tools, and the Box. Choose where to plant it.
 2. **Between waves.** Forage, build, craft, refuel. Small roaming groups keep trips tense.
 3. **Wave.** The horde attacks from announced directions. New enemy types are teased one wave ahead.
-4. **Final siege.** Around 40 minutes in. Survive it to win.
+4. **Final siege.** When the Singularity bar fills. Beat the boss to win.
 5. **Endless mode.** Optional, after a win.
 
 ### Losing the Box
@@ -73,6 +73,20 @@ Signal is how loudly your fortress announces itself.
 - **Switching things off** lowers Signal, but powered defenses go dark.
 - **Signal has a location.** Loud generators draw hordes, so a remote one can be a decoy.
 - **Losing power lowers Signal.** This gives a battered team room to recover instead of a death spiral.
+
+## The Singularity
+
+A bar across the top of the screen tracks the AI improving itself: Autocomplete, Chatbot, Agentic, A.G.I., Superintelligence, Recursive Self-Improvement.
+
+- It always climbs. High Signal makes it climb up to about twice as fast.
+- Each stage makes slop tougher and buffed variants more common.
+- When it fills, the Hyperscaler arrives with the next wave. Beating it wins the run.
+
+| Variant | Effect |
+|---|---|
+| **Fine-Tuned** (gold) | Larger, more than double health |
+| **Overclocked** (red) | Much faster |
+| **Open-Sourced** (green) | Releases two copies when it dies |
 
 ## Power
 

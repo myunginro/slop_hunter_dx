@@ -6,6 +6,9 @@ static var _grass: ArrayMesh
 static var _trees := {}
 static var _bark: StandardMaterial3D
 static var _leaves: StandardMaterial3D
+static var _sun: DirectionalLight3D
+static var _sky: ProceduralSkyMaterial
+static var _env: Environment
 
 
 static func _noise(freq: float, noise_seed := 1) -> NoiseTexture2D:
@@ -235,41 +238,41 @@ static func tree(variant: int) -> ArrayMesh:
 
 
 static func scenery(parent: Node3D) -> void:
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-34, -50, 0)
-	sun.light_color = Color("ffdcae")
-	sun.light_energy = 1.5
-	sun.shadow_enabled = true
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 80
-	parent.add_child(sun)
-	var sky := ProceduralSkyMaterial.new()
-	sky.sky_top_color = Color("6d7f8f")
-	sky.sky_horizon_color = Color("b9af9b")
-	sky.ground_horizon_color = Color("b9af9b")
-	sky.ground_bottom_color = Color("57544c")
-	sky.sky_cover = _noise(.008, 21)
-	sky.sky_cover_modulate = Color(.55, .52, .48, .5)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.sky.sky_material = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = .9
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.ssao_enabled = true
-	env.ssao_intensity = 2.5
-	env.glow_enabled = true
-	env.glow_intensity = .35
-	env.fog_enabled = true
-	env.fog_light_color = Color("b3aa97")
-	env.fog_density = .009
-	env.fog_sky_affect = .45
-	env.adjustment_enabled = true
-	env.adjustment_saturation = .92
-	env.adjustment_contrast = 1.06
+	_sun = DirectionalLight3D.new()
+	_sun.rotation_degrees = Vector3(-34, -50, 0)
+	_sun.light_color = Color("ffdcae")
+	_sun.light_energy = 1.5
+	_sun.shadow_enabled = true
+	_sun.shadow_blur = 1.5
+	_sun.directional_shadow_max_distance = 80
+	parent.add_child(_sun)
+	_sky = ProceduralSkyMaterial.new()
+	_sky.sky_top_color = Color("6d7f8f")
+	_sky.sky_horizon_color = Color("b9af9b")
+	_sky.ground_horizon_color = Color("b9af9b")
+	_sky.ground_bottom_color = Color("57544c")
+	_sky.sky_cover = _noise(.008, 21)
+	_sky.sky_cover_modulate = Color(.55, .52, .48, .5)
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	_env.sky = Sky.new()
+	_env.sky.sky_material = _sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_env.ambient_light_energy = .9
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.ssao_enabled = true
+	_env.ssao_intensity = 2.5
+	_env.glow_enabled = true
+	_env.glow_intensity = .35
+	_env.fog_enabled = true
+	_env.fog_light_color = Color("b3aa97")
+	_env.fog_density = .009
+	_env.fog_sky_affect = .45
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = .92
+	_env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
-	we.environment = env
+	we.environment = _env
 	parent.add_child(we)
 	# Far ground: four slabs around the map, flush with its flattened border.
 	var mat := terrain()
@@ -288,3 +291,15 @@ static func scenery(parent: Node3D) -> void:
 		far.mesh = plane
 		far.position = Vector3(r.get_center().x, World.EDGE_H - .02, r.get_center().y)
 		parent.add_child(far)
+
+
+## 0 = hazy afternoon, 1 = slop o'clock.
+static func set_night(n: float) -> void:
+	_sun.light_energy = lerpf(1.5, .22, n)
+	_sun.light_color = Color("ffdcae").lerp(Color("8fa8d8"), n)
+	_sky.sky_top_color = Color("6d7f8f").lerp(Color("0d1220"), n)
+	_sky.sky_horizon_color = Color("b9af9b").lerp(Color("2b2438"), n)
+	_sky.ground_horizon_color = _sky.sky_horizon_color
+	_sky.ground_bottom_color = Color("57544c").lerp(Color("0c0c12"), n)
+	_env.fog_light_color = Color("b3aa97").lerp(Color("1d1a2a"), n)
+	_env.ambient_light_energy = lerpf(.9, 1.4, n)

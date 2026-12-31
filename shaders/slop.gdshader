@@ -2,6 +2,7 @@ shader_type spatial;
 // The "AI slop" look: airbrushed gradients, wet gloss, rim glow, never quite still.
 instance uniform float seed = 0.0;
 instance uniform float flash = 0.0;
+instance uniform vec3 tint : source_color = vec3(1.0);
 
 void vertex() {
 	float t = TIME * 1.7 + seed;
@@ -12,7 +13,7 @@ void vertex() {
 void fragment() {
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 	vec3 sheen = 0.5 + 0.5 * cos(vec3(0.0, 2.1, 4.2) + rim * 4.0 + seed + TIME * 0.4);
-	ALBEDO = mix(pow(COLOR.rgb, vec3(2.2)), vec3(1.0), flash);
+	ALBEDO = mix(mix(pow(COLOR.rgb, vec3(2.2)), tint, step(tint.r + tint.g + tint.b, 2.9) * 0.6), vec3(1.0), flash);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.8;
 	CLEARCOAT = 1.0;

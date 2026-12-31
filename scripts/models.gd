@@ -73,7 +73,7 @@ static func _ball(size: Vector3, pos: Vector3, color: Color, rot := Vector3.ZERO
 
 static func enemy(kind: int) -> ArrayMesh:
 	if not _cache.has(kind):
-		var parts: Array = [_slopling(), _climber(), _cherub()][kind]
+		var parts: Array = [_slopling(), _climber(), _cherub(), _unicorn(), _hyperscaler()][kind]
 		_cache[kind] = bake(parts, slop_mat(), false)
 	return _cache[kind]
 
@@ -156,6 +156,144 @@ static func _cherub() -> Array:
 	return p
 
 
+## The Burn-Rate Startup: a unicorn, technically.
+static func _unicorn() -> Array:
+	var hide := Color(1, .8, .95)
+	var p := [
+		_ball(Vector3(.7, .7, 1.0), Vector3(0, .65, .1), hide),
+		_ball(Vector3(.45, .7, .45), Vector3(0, 1.0, -.3), hide, Vector3(25, 0, 0)),
+		_ball(Vector3(.45, .42, .6), Vector3(0, 1.25, -.45), hide),
+		_ball(Vector3(.1, .6, .1), Vector3(.02, 1.62, -.6), Color(1, .8, .2), Vector3(-25, 0, 5)),
+		_ball(Vector3(.2, .7, .3), Vector3(0, 1.2, -.05), Color(.3, .7, 1), Vector3(25, 0, 0)),
+		_ball(Vector3(.2, .55, .25), Vector3(.1, .95, .02), Color(.8, .3, 1), Vector3(25, 0, 0)),
+		_ball(Vector3(.2, .2, .7), Vector3(0, .8, .7), Color(.3, 1, .7), Vector3(-35, 0, 0)),
+	]
+	for i in 5: # investors asked for more legs
+		p.append(_ball(Vector3(.18, .6, .18), Vector3(-.28 + i * .14, .25, -.2 + (i % 2) * .6), hide))
+	_face(p, Vector3(0, 1.25, -.75), .7)
+	return p
+
+
+## The boss: a data centre that grew a face and got up.
+static func _hyperscaler() -> Array:
+	var shell := Color(.75, .8, .9)
+	var p := [
+		_ball(Vector3(3.8, 4.2, 3.0), Vector3(0, 3.6, 0), shell, Vector3.ZERO, 24),
+		_ball(Vector3(2.6, 1.6, 2.4), Vector3(0, 5.6, 0), Color(.6, .7, .9), Vector3.ZERO, 20),
+		_ball(Vector3(1.1, .7, 1.1), Vector3(-.8, 6.4, .2), Color(.9, .95, 1)), _ball(Vector3(1.1, .7, 1.1), Vector3(.8, 6.3, .3), Color(.9, .95, 1)),
+	]
+	for i in 6: # server lights, airbrushed
+		for s: float in [-1.0, 1.0]:
+			p.append(_ball(Vector3(.9, .16, .3), Vector3(s * 1.0, 2.0 + i * .28, -1.28 - sin(i * .6) * .2), [Color(.1, 1, .5), Color(.1, .6, 1), Color(1, .2, .7)][i % 3]))
+	for s: float in [-1.0, 1.0]:
+		p.append(_ball(Vector3(1.2, 2.4, 1.3), Vector3(s * 1.0, 1.0, 0), Color(.4, .45, .6)))
+		p.append(_ball(Vector3(.7, .7, 3.0), Vector3(s * 2.1, 3.4, -1.0), shell, Vector3(12, -s * 10, 0)))
+		for f in 7:
+			p.append(_ball(Vector3(.2, .2, .8), Vector3(s * 2.3 + (f - 3) * .16, 3.7, -2.6), Color(1, .7, .6), Vector3(0, (3 - f) * 12, 0), 8))
+	_face(p, Vector3(0, 4.7, -1.55), 3.4)
+	return p
+
+
+static func _baked(key: String, parts: Array) -> ArrayMesh:
+	if not _cache.has(key):
+		_cache[key] = bake(parts, human_mat(), true)
+	return _cache[key]
+
+
+static func _cyl(r: float, h: float, pos: Vector3, color: Color, rot := Vector3.ZERO) -> Array:
+	var m := CylinderMesh.new()
+	m.top_radius = r
+	m.bottom_radius = r
+	m.height = h
+	m.radial_segments = 10
+	m.rings = 0
+	return [m, Transform3D(Basis.from_euler(rot * PI / 180.0), pos), color]
+
+
+static func machine(kind: int) -> ArrayMesh:
+	var steel := Color("6d7076")
+	var black := Color("26262a")
+	match kind:
+		World.GEN: return _baked("gen", [
+			_box(Vector3(.85, .08, .65), Vector3(0, .1, 0), black), _box(Vector3(.6, .4, .5), Vector3(-.05, .35, 0), Color("a33b2a")),
+			_box(Vector3(.7, .16, .5), Vector3(0, .64, 0), Color("b8482f")), _cyl(.05, .1, Vector3(.1, .77, 0), black),
+			_cyl(.16, .3, Vector3(.33, .35, 0), steel, Vector3(0, 0, 90)), _cyl(.05, .45, Vector3(-.38, .75, .15), steel),
+			_box(Vector3(.05, .05, .7), Vector3(.42, .8, 0), black), _box(Vector3(.05, .7, .05), Vector3(.42, .45, .3), black),
+			_box(Vector3(.05, .7, .05), Vector3(.42, .45, -.3), black), _box(Vector3(.2, .12, .02), Vector3(-.1, .4, .26), Color("e8dfc0"), Vector3(0, 0, 4))])
+		World.BATTERY: return _baked("battery", [
+			_box(Vector3(.7, .45, .45), Vector3(0, .25, 0), black), _box(Vector3(.72, .08, .47), Vector3(0, .5, 0), Color("c9a227")),
+			_cyl(.06, .12, Vector3(-.22, .58, 0), Color("b03a2e")), _cyl(.06, .12, Vector3(.22, .58, 0), steel),
+			_box(Vector3(.4, .2, .01), Vector3(0, .25, .23), Color("e8dfc0"), Vector3(0, 0, -3))])
+		World.LIGHT: return _baked("light", [
+			_cyl(.03, 1.4, Vector3(0, .7, 0), black), _box(Vector3(.7, .04, .06), Vector3(0, .03, 0), black, Vector3(0, 30, 0)),
+			_box(Vector3(.7, .04, .06), Vector3(0, .03, 0), black, Vector3(0, -30, 0)), _box(Vector3(.4, .28, .14), Vector3(0, 1.45, 0), Color("c9a227")),
+			_box(Vector3(.32, .2, .02), Vector3(0, 1.45, -.08), Color("fff3cf")), _box(Vector3(.32, .2, .02), Vector3(0, 1.45, .08), Color("fff3cf"))])
+	return _baked("sentry", [
+		_box(Vector3(.1, .75, .1), Vector3(.2, .35, .2), steel, Vector3(18, 0, -18)), _box(Vector3(.1, .75, .1), Vector3(-.2, .35, .2), steel, Vector3(18, 0, 18)),
+		_box(Vector3(.1, .75, .1), Vector3(0, .35, -.25), steel, Vector3(-20, 0, 0)), _cyl(.14, .12, Vector3(0, .72, 0), black)])
+
+
+static func sentry_head() -> ArrayMesh:
+	return _baked("head", [
+		_box(Vector3(.34, .28, .5), Vector3(0, .08, .05), Color("6f7a45")), _cyl(.045, .5, Vector3(-.09, .08, -.4), Color("26262a"), Vector3(90, 0, 0)),
+		_cyl(.045, .5, Vector3(.09, .08, -.4), Color("26262a"), Vector3(90, 0, 0)), _box(Vector3(.2, .18, .26), Vector3(.27, .02, .1), Color("a8823a")),
+		_box(Vector3(.1, .06, .02), Vector3(0, .26, -.18), Color("ff4030"))])
+
+
+static func prop(kind: int) -> ArrayMesh:
+	var black := Color("26262a")
+	match kind:
+		Items.ROCK: return _baked("rock", [
+			_ball(Vector3(.7, .5, .6), Vector3(0, .18, 0), Color("77736a"), Vector3(10, 20, 5), 6), _ball(Vector3(.45, .4, .4), Vector3(.35, .12, .2), Color("67635b"), Vector3(0, 50, 20), 6),
+			_ball(Vector3(.35, .25, .4), Vector3(-.3, .1, .25), Color("85817a"), Vector3(20, 0, 0), 6)])
+		Items.SCRAP: return _baked("scrap", [
+			_box(Vector3(.5, .45, .45), Vector3(0, .22, 0), Color("cfc7ab"), Vector3(0, 20, 0)), _box(Vector3(.38, .32, .02), Vector3(-.08, .24, -.22), Color("2f4a44"), Vector3(0, 20, 0)),
+			_box(Vector3(.6, .1, .25), Vector3(.35, .06, -.25), Color("bdb594"), Vector3(0, -35, 0)), _box(Vector3(.2, .45, .42), Vector3(.42, .2, .15), Color("a8a088"), Vector3(0, 10, 12)),
+			_box(Vector3(.3, .02, .3), Vector3(-.4, .03, .2), Color("2f6b3c"), Vector3(0, 40, 0))])
+		Items.FUEL: return _baked("fuel", [
+			_box(Vector3(.38, .5, .2), Vector3(0, .26, 0), Color("a3302a")), _box(Vector3(.24, .05, .06), Vector3(0, .57, 0), black), _cyl(.04, .12, Vector3(.15, .55, 0), black, Vector3(0, 0, -30))])
+		Items.AMMO: return _baked("ammo", [
+			_box(Vector3(.45, .26, .24), Vector3(0, .14, 0), Color("5c6636")), _box(Vector3(.47, .06, .26), Vector3(0, .28, 0), Color("4a522c")), _box(Vector3(.25, .1, .01), Vector3(0, .14, -.125), Color("e8d27a"))])
+		Items.MEDKIT: return _baked("med", [
+			_box(Vector3(.45, .3, .2), Vector3(0, .16, 0), Color("e8e4d8")), _box(Vector3(.2, .06, .01), Vector3(0, .16, -.105), Color("3f9a55")), _box(Vector3(.06, .2, .01), Vector3(0, .16, -.105), Color("3f9a55"))])
+	return _baked("crate", [
+		_box(Vector3(.8, .55, .55), Vector3(0, .28, 0), Color("8a6a42")), _box(Vector3(.84, .08, .59), Vector3(0, .12, 0), Color("6b4f30")), _box(Vector3(.84, .08, .59), Vector3(0, .46, 0), Color("6b4f30")),
+		_box(Vector3(.3, .3, .01), Vector3(0, .3, -.3), Color("e8c93a"), Vector3(0, 0, 8))])
+
+
+## A little glowing arrow over supplies.
+static func marker(rare: bool) -> CylinderMesh:
+	var key := "marker%s" % rare
+	if not _cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = .11 if not rare else .2
+		m.bottom_radius = 0
+		m.height = .22 if not rare else .4
+		m.radial_segments = 4
+		m.rings = 0
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("ffd84a") if not rare else Color("6affc4")
+		m.material = mat
+		_cache[key] = m
+	return _cache[key]
+
+
+static func disc() -> ArrayMesh:
+	return _baked("disc", [_cyl(.2, .02, Vector3.ZERO, Color("dfe8f2")), _cyl(.12, .025, Vector3.ZERO, Color("3a62b8")), _cyl(.04, .03, Vector3.ZERO, Color("f5f5f5"))])
+
+
+static func cables(points: PackedVector3Array) -> ArrayMesh:
+	var parts: Array = []
+	for i in range(0, points.size(), 2):
+		var d := points[i + 1] - points[i]
+		var m := BoxMesh.new()
+		m.size = Vector3(.035, .035, d.length() + .02)
+		var up := Vector3.UP if absf(d.normalized().y) < .95 else Vector3.RIGHT
+		parts.append([m, Transform3D(Basis.looking_at(d, up), (points[i] + points[i + 1]) * .5), Color("1b1b1e")])
+	return bake(parts, human_mat(), true)
+
+
 static func human(shirt: Color) -> ArrayMesh:
 	var skin := Color("d9a27c")
 	var jeans := Color("35507a")
@@ -177,29 +315,51 @@ static func human(shirt: Color) -> ArrayMesh:
 	], human_mat(), true)
 
 
-## Held items: 0 pickaxe, 1 pistol, 2 plank, 3 brick.
+## Held items. Weapons are 0..4; anything from 10 up is a build item.
 static func tool(kind: int) -> ArrayMesh:
+	if kind >= 10:
+		match Items.BUILDS[kind - 10].block:
+			World.PLANK:
+				var planks: Array = []
+				for i in 4:
+					planks.append(_box(Vector3(.16, .04, 1.0), Vector3((i % 2) * .05, -.1 + i * .045, -.25), Color("b08a58").darkened(.1 * (i % 3)), Vector3(0, i * 3 - 4, 0)))
+				return _baked("planks", planks)
+			World.BRICK: return _baked("brick", [_box(Vector3(.2, .12, .4), Vector3(0, -.05, -.25), Color("8f4a38"), Vector3(0, 20, 0))])
+		return machine(Items.BUILDS[kind - 10].block)
 	var parts: Array = []
+	var black := Color("26262a")
 	match kind:
-		0:
+		Items.PICKAXE:
 			for i in 8:
 				parts.append(_box(Vector3.ONE * .075, Vector3(0, -.2 + i * .07, .05 - i * .045), Color("6b4a2c").lightened(.08 * (i % 2))))
 			for i in range(-3, 4):
 				parts.append(_box(Vector3.ONE * .08, Vector3(0, .36 - absi(i) * .035 + i * .05, -.3 + i * .075), Color("4f9c96").darkened(.12 * (absi(i) % 2))))
-		1:
+		Items.PORT_ONE:
+			var plum := Color("5a4a9a")
 			parts = [
-				_box(Vector3(.09, .12, .5), Vector3(0, .02, -.22), Color("b9bec6")),
-				_box(Vector3(.1, .05, .52), Vector3(0, .09, -.22), Color("7e858f")),
-				_box(Vector3(.05, .05, .08), Vector3(0, .03, -.5), Color("22242a")),
-				_box(Vector3(.085, .26, .13), Vector3(0, -.15, 0), Color("3a3d45"), Vector3(-14, 0, 0)),
-				_box(Vector3(.06, .07, .16), Vector3(0, .15, -.1), Color("2d5f8a")),
-				_box(Vector3(.005, .06, .1), Vector3(-.05, .02, -.15), Color("ffd23c")),
-			]
-		2:
-			for i in 4:
-				parts.append(_box(Vector3(.16, .04, 1.0), Vector3((i % 2) * .05, -.1 + i * .045, -.25), Color("b08a58").darkened(.1 * (i % 3)), Vector3(0, i * 3 - 4, 0)))
-		3: parts = [_box(Vector3(.2, .12, .4), Vector3(0, -.05, -.25), Color("8f4a38"), Vector3(0, 20, 0))]
-	return bake(parts, human_mat(), true)
+				_box(Vector3(.42, .14, .22), Vector3(0, .1, -.4), plum), _box(Vector3(.14, .13, .32), Vector3(-.2, .07, -.3), plum, Vector3(-12, 14, 0)),
+				_box(Vector3(.14, .13, .32), Vector3(.2, .07, -.3), plum, Vector3(-12, -14, 0)), _cyl(.05, .1, Vector3(-.17, .2, -.42), Color("b9b9bf")),
+				_cyl(.04, .08, Vector3(.07, .2, -.32), Color("d9b52e")), _cyl(.05, .05, Vector3(.18, .19, -.42), Color("3f9a6a")),
+				_cyl(.03, .05, Vector3(.1, .19, -.38), Color("b03a3a")), _box(Vector3(.09, .03, .03), Vector3(-.08, .18, -.31), Color("9a9aa2")),
+				_box(Vector3(.03, .03, .03), Vector3(0, .18, -.42), Color("9a9aa2"))]
+			for i in 7: # the cord it swings from
+				parts.append(_box(Vector3(.03, .03, .1), Vector3(sin(i * .9) * .05, .06 - i * .05, -.24 + i * .07), black, Vector3(30, 0, 0)))
+		Items.PISTOL:
+			parts = [
+				_box(Vector3(.09, .12, .5), Vector3(0, .02, -.22), Color("9a9ea6")), _box(Vector3(.1, .05, .52), Vector3(0, .09, -.22), Color("6c717a")),
+				_box(Vector3(.05, .05, .08), Vector3(0, .03, -.5), black), _box(Vector3(.085, .26, .13), Vector3(0, -.15, 0), Color("3a3d45"), Vector3(-14, 0, 0)),
+				_box(Vector3(.06, .07, .16), Vector3(0, .15, -.1), Color("2d5f8a"))]
+		Items.BOOMSTICK:
+			parts = [
+				_cyl(.04, .9, Vector3(-.045, .05, -.4), Color("45464c"), Vector3(90, 0, 0)), _cyl(.04, .9, Vector3(.045, .05, -.4), Color("45464c"), Vector3(90, 0, 0)),
+				_box(Vector3(.14, .12, .35), Vector3(0, .0, .05), Color("6b4326")), _box(Vector3(.12, .1, .3), Vector3(0, -.03, -.45), Color("7a4d2b")),
+				_box(Vector3(.1, .22, .16), Vector3(0, -.12, .22), Color("6b4326"), Vector3(-30, 0, 0))]
+		Items.DISCS:
+			parts = [
+				_box(Vector3(.46, .1, .5), Vector3(0, .02, -.3), Color("b9b19a")), _box(Vector3(.42, .03, .1), Vector3(0, .02, -.56), black),
+				_cyl(.19, .02, Vector3(0, .09, -.34), Color("dfe8f2")), _box(Vector3(.09, .22, .12), Vector3(0, -.13, -.1), black, Vector3(-12, 0, 0)),
+				_box(Vector3(.1, .04, .02), Vector3(.14, .03, -.56), Color("3fae5a"))]
+	return _baked("tool%d" % kind, parts)
 
 
 ## The Box: everything left that was never digitised.

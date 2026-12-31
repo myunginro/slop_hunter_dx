@@ -124,7 +124,7 @@ static func _built(k: Vector2i, v: PackedByteArray) -> Array:
 			for x in range(k.x * CHUNK, (k.x + 1) * CHUNK):
 				i += 1
 				var b := v[i]
-				if b <= World.TRUNK:
+				if b <= World.TRUNK or b > World.RUIN: # machines have their own models
 					continue
 				var s := b - World.PLANK
 				var broken := b == World.RUIN and v[i + LAYER] <= World.TRUNK
@@ -135,7 +135,8 @@ static func _built(k: Vector2i, v: PackedByteArray) -> Array:
 					var nx := x + int(n.x)
 					var nz := z + int(n.z)
 					if nx >= 0 and nz >= 0 and nx < SX and nz < SZ and not (b == World.RUIN and f > 1):
-						if v[nx + nz * SX + (y + int(n.y)) * LAYER] > World.TRUNK:
+						var nb := v[nx + nz * SX + (y + int(n.y)) * LAYER]
+						if nb > World.TRUNK and nb <= World.RUIN:
 							continue
 					var up := Vector3.UP if f > 1 else (Vector3.FORWARD if f == 0 else Vector3.BACK)
 					var r := (-n).cross(up) * .5
