@@ -13,10 +13,22 @@ const SOLID_D := 128 # density at or above this is ground
 const DENS_K := 50.0 # density change per metre of height
 const EDGE_H := 8.0 # terrain flattens to this at the border, meeting the far plane
 
-enum { AIR, GRASS, DIRT, STONE, BEDROCK, TRUNK, PLANK, BRICK, RUIN, GEN, BATTERY, LIGHT, SENTRY }
-const HP: Array[int] = [0, 40, 40, 75, 0, 50, 80, 250, 60, 180, 120, 50, 200]
-## Extra path cost for walkers to chew through each block.
-const BREACH: Array[int] = [0, 80, 80, 100, 130, 80, 45, 90, 45, 60, 50, 40, 60]
+## Order matters: ground up to BEDROCK, then TRUNK, then walls up to RUIN, then things with models.
+enum {
+	AIR, GRASS, DIRT, STONE, JUNK, TAR, RELIC, BEDROCK, TRUNK,
+	PLANK, BRICK, PLATE, FIREWALL, RUIN,
+	GATE, LADDER, PAD, SPIKES, MINE, GLUE, BANANA, LAVA, SHOCK, BOMB,
+	GEN, BATTERY, SOLAR, BIKE, REACTOR, GPU,
+	SENTRY, TENNIS, GLOBE, CRT, FLAMER, SPRINKLER, LASER, MICROWAVE, DISCO,
+	LIGHT, JUKEBOX, VENDING, PRESS, DECOY, JAMMER, RADIO, FILL,
+}
+const FOR_SLOP := 1
+const FOR_PLAYERS := 2
+
+## Per-block tables, filled from Builds.
+static var hp_of := PackedInt32Array()
+static var solid_of := PackedByteArray()
+static var breach_of := PackedInt32Array() # extra path cost to chew through or step in
 
 var vox := PackedByteArray()
 var den := PackedByteArray() # terrain density, sampled at cell centres
@@ -40,12 +52,25 @@ var _flow_out := PackedInt32Array()
 var _flow_time := 0.0
 
 
+static func _tables() -> void:
+	hp_of = PackedInt32Array([0, 40, 40, 75, 75, 75, 75, 0, 50])
+	breach_of = PackedInt32Array([0, 80, 80, 100, 100, 100, 100, 130, 80])
+	solid_of = PackedByteArray([0, 3, 3, 3, 3, 3, 3, 3, 3])
+	for b in range(PLANK, FILL + 1):
+		var d := Builds.of(b) # only RUIN has no entry
+		hp_of.append(d.get("hp", 60))
+		breach_of.append(d.get("path", 45))
+		solid_of.append(d.get("solid", 3))
+
+
 func _init() -> void:
+	if hp_of.is_empty():
+		_tables()
 	vox.resize(LAYER * SY)
 	den.resize(LAYER * SY)
 	next_cell.resize(LAYER * SY)
 	next_cell.fill(-1)
-	_mats = [Looks.terrain(), Looks.plywood(), Looks.brick(), Looks.concrete()]
+	_mats = [Looks.terrain(), Looks.plywood(), Looks.brick(), Looks.plating(), Looks.firewall(), Looks.concrete()]
 
 
 func _exit_tree() -> void:
@@ -73,10 +98,13 @@ func block(c: Vector3i) -> int:
 
 
 ## Built pieces only: terrain and trunks have their own collision. The map edge is a wall.
-func built(x: int, y: int, z: int) -> bool:
+func built(x: int, y: int, z: int, who: int) -> bool:
 	if x < 0 or z < 0 or x >= SX or z >= SZ or y < 0:
 		return true
-	return y < SY and vox[x + z * SX + y * LAYER] > TRUNK
+	if y >= SY:
+		return false
+	var b := vox[x + z * SX + y * LAYER]
+	return b > TRUNK and solid_of[b] & who
 
 
 func top_y(x: int, z: int) -> int:
@@ -146,6 +174,13 @@ func generate(world_seed: int) -> void:
 	for i in 5:
 		var a := TAU * i / 5.0 + rng.randf() * .5
 		_ruin(int(SX * .5 + cos(a) * 31), int(SZ * .5 + sin(a) * 31), rng)
+	for i in 46: # buried treasure: circuit boards, tar and relics
+		var x := rng.randi_range(6, SX - 7)
+		var z := rng.randi_range(6, SZ - 7)
+		var kind: int = [JUNK, JUNK, JUNK, TAR, TAR, RELIC][i % 6]
+		var r := 1.2 if kind == RELIC else rng.randf_range(1.6, 2.6)
+		var c := Vector3(x, top_y(x, z) - rng.randf_range(1.0, 6.0), z)
+		_vein(c, r, kind)
 	for i in 75:
 		var x := rng.randi_range(4, SX - 5)
 		var z := rng.randi_range(4, SZ - 5)
@@ -154,6 +189,16 @@ func generate(world_seed: int) -> void:
 			for dy in 4:
 				vox[idx(x, y + dy, z)] = TRUNK
 	rebuild_all()
+
+
+func _vein(c: Vector3, r: float, kind: int) -> void:
+	var n := ceili(r)
+	for y in range(-n, n + 1):
+		for z in range(-n, n + 1):
+			for x in range(-n, n + 1):
+				var q := Vector3i(c) + Vector3i(x, y, z)
+				if Vector3(x, y * 1.4, z).length() <= r and inside(q) and block(q) in [GRASS, DIRT, STONE]:
+					vox[idx(q.x, q.y, q.z)] = kind
 
 
 func _column(x: int, z: int, h: float) -> void:
@@ -203,7 +248,9 @@ func set_block(i: int, b: int) -> void:
 	var old := vox[i]
 	vox[i] = b
 	if b == AIR and den[i] >= SOLID_D:
-		den[i] = 50 # the smooth surface rounds this off into a pit
+		den[i] = 50
+	elif b > TRUNK:
+		den[i] = mini(den[i], SOLID_D - 8) # built cells never hold ground
 	if old == TRUNK and b != TRUNK:
 		_fell(i)
 	var c := cell_of(i)
@@ -215,6 +262,43 @@ func set_block(i: int, b: int) -> void:
 				@warning_ignore("integer_division")
 				_dirty[Vector2i(x / CHUNK, z / CHUNK)] = true
 	_flow_dirty = true
+
+
+## Brush digging. Positive amounts remove ground, negative amounts pile it up.
+## Runs identically on every peer. Returns how many cells of each kind were cleared.
+func carve(p: Vector3, r: float, amount: float) -> Dictionary:
+	var got := {}
+	var lo := Vector3i((p - Vector3.ONE * r).floor())
+	var hi := Vector3i((p + Vector3.ONE * r).floor())
+	for y in range(maxi(1, lo.y), mini(SY - 2, hi.y) + 1):
+		for z in range(maxi(1, lo.z), mini(SZ - 2, hi.z) + 1):
+			for x in range(maxi(1, lo.x), mini(SX - 2, hi.x) + 1):
+				var q := (Vector3(x + .5, y + .5, z + .5) - p).length_squared() / (r * r)
+				if q >= 1:
+					continue
+				var i := idx(x, y, z)
+				var b := vox[i]
+				var change := amount * (1.0 - q * .7)
+				if b == STONE or b == RELIC:
+					change *= .7
+				if amount < 0 and b > BEDROCK:
+					continue
+				den[i] = clampi(int(den[i] - change), 0, 255)
+				if den[i] < SOLID_D and b != AIR and b < BEDROCK:
+					vox[i] = AIR
+					got[b] = got.get(b, 0) + 1
+					if vox[i + LAYER] == TRUNK:
+						vox[i + LAYER] = AIR
+						_fell(i + LAYER)
+				elif den[i] >= SOLID_D and b == AIR:
+					vox[i] = DIRT
+	@warning_ignore("integer_division")
+	for cz in range(maxi(0, lo.z - 1) / CHUNK, mini(SZ - 1, hi.z + 1) / CHUNK + 1):
+		@warning_ignore("integer_division")
+		for cx in range(maxi(0, lo.x - 1) / CHUNK, mini(SX - 1, hi.x + 1) / CHUNK + 1):
+			_dirty[Vector2i(cx, cz)] = true
+	_flow_dirty = true
+	return got
 
 
 ## Cutting any part of a trunk brings the whole tree down.
@@ -283,7 +367,7 @@ func _process(dt: float) -> void:
 	if _flow_task < 0 and _flow_dirty and not _flow_goals.is_empty() and _flow_time > .4:
 		_flow_dirty = false
 		_flow_time = 0.0
-		_flow_task = WorkerThreadPool.add_task(_flow_job.bind(vox.duplicate(), _flow_goals.duplicate()))
+		_flow_task = WorkerThreadPool.add_task(_flow_job.bind(vox.duplicate(), _flow_goals.duplicate(), breach_of.duplicate(), solid_of.duplicate()))
 
 
 func _apply_chunk(k: Vector2i, out: Array) -> void:
@@ -295,13 +379,13 @@ func _apply_chunk(k: Vector2i, out: Array) -> void:
 		add_child(gi)
 		_chunks[k] = [mi, gi]
 	var mesh := ArrayMesh.new()
-	for s in 4:
+	for s in _mats.size():
 		var arr: Array = out[s]
 		if not (arr[Mesh.ARRAY_VERTEX] as PackedVector3Array).is_empty():
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[s])
 	_chunks[k][0].mesh = mesh
-	var tufts: PackedVector3Array = out[4]
+	var tufts: PackedVector3Array = out[6]
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = Looks.grass()
@@ -311,7 +395,7 @@ func _apply_chunk(k: Vector2i, out: Array) -> void:
 		var r := fposmod(p.x * 12.9 + p.z * 78.2, 1.0)
 		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, r * TAU).scaled(Vector3.ONE * (.6 + r * .6)), p))
 	_chunks[k][1].multimesh = mm
-	mesh_ms = out[5]
+	mesh_ms = out[7]
 
 
 ## Several targets at once: walkers pick whichever is cheapest to reach.
@@ -321,17 +405,16 @@ func set_goals(goals: Dictionary) -> void:
 		_flow_dirty = true
 
 
-func _flow_job(v: PackedByteArray, goals: Dictionary) -> void:
+func _flow_job(v: PackedByteArray, goals: Dictionary, breach: PackedInt32Array, sol: PackedByteArray) -> void:
 	var t := Time.get_ticks_usec()
-	_flow_out = _flow(v, goals)
+	_flow_out = _flow(v, goals, breach, sol)
 	flow_ms = (Time.get_ticks_usec() - t) / 1000.0
 
 
 ## Dijkstra outward from the Box over every standable cell, using cost buckets.
 ## Solid blocks can be entered for a price, so sealed forts still have a route: through the wall.
-static func _flow(v: PackedByteArray, goals: Dictionary) -> PackedInt32Array:
-	# Thread-local copy: sharing the const array with the main thread slows both down.
-	var breach := PackedInt32Array(BREACH)
+static func _flow(v: PackedByteArray, goals: Dictionary, breach: PackedInt32Array, sol: PackedByteArray) -> PackedInt32Array:
+	# breach and sol are thread-local copies: sharing arrays with the main thread slows both down.
 	var nxt := PackedInt32Array()
 	nxt.resize(v.size())
 	nxt.fill(-1)
@@ -381,18 +464,18 @@ static func _flow(v: PackedByteArray, goals: Dictionary) -> PackedInt32Array:
 					if py < 1 or py >= SY - 5:
 						continue
 					var p := c + off + dy * LAYER
-					if done[p] or v[p - LAYER] == AIR:
+					if done[p] or not sol[v[p - LAYER]] & 1:
 						continue
 					var feet := v[p]
 					var step := 10 + breach[feet] + breach[v[p + LAYER]]
-					if feet != AIR and v[p + 4 * LAYER] != AIR:
+					if sol[feet] & 1 and sol[v[p + 4 * LAYER]] & 1:
 						continue # too deep underground to bother
 					if dy == -1:
 						step += 4 + breach[v[p + 2 * LAYER]]
 					elif dy > 0:
 						var blocked := false
 						for k in range(2, dy + 2):
-							if v[c + k * LAYER] != AIR:
+							if sol[v[c + k * LAYER]] & 1:
 								blocked = true
 								break
 						if blocked:
@@ -409,24 +492,24 @@ static func _flow(v: PackedByteArray, goals: Dictionary) -> PackedInt32Array:
 
 # --- Collision -------------------------------------------------------------
 
-func box_hits(p: Vector3, hw: float, h: float) -> bool:
+func box_hits(p: Vector3, hw: float, h: float, who := FOR_SLOP) -> bool:
 	for y in range(floori(p.y), floori(p.y + h) + 1):
 		for z in range(floori(p.z - hw), floori(p.z + hw) + 1):
 			for x in range(floori(p.x - hw), floori(p.x + hw) + 1):
-				if built(x, y, z):
+				if built(x, y, z, who):
 					return true
 	return false
 
 
 ## Moves a box (origin at the feet). Results land in the hit_* flags.
-func move_box(p: Vector3, hw: float, h: float, motion: Vector3) -> Vector3:
+func move_box(p: Vector3, hw: float, h: float, motion: Vector3, who := FOR_SLOP) -> Vector3:
 	const EPS := .001
 	const STEP := .6 # ledges this low are walked over
 	hit_wall = false
 	hit_floor = false
 	hit_ceil = false
 	motion = motion.clamp(Vector3.ONE * -.9, Vector3.ONE * .9)
-	if box_hits(p, hw, h) or density(p) > SOLID_D + 25: # something was placed on us: float out
+	if box_hits(p, hw, h, who) or density(p) > SOLID_D + 25: # something was placed on us: float out
 		p.y += .15
 		return p
 	var start := p
@@ -436,9 +519,9 @@ func move_box(p: Vector3, hw: float, h: float, motion: Vector3) -> Vector3:
 			continue
 		var from := p[a]
 		p[a] += motion[a]
-		if box_hits(p, hw, h):
+		if box_hits(p, hw, h, who):
 			var up := p + Vector3.UP * STEP
-			if motion.y <= 0 and motion.y > -.15 and not box_hits(up, hw, h):
+			if motion.y <= 0 and motion.y > -.15 and not box_hits(up, hw, h, who):
 				p.y = floorf(up.y) + EPS
 				continue
 			hit_wall = true
@@ -458,7 +541,7 @@ func move_box(p: Vector3, hw: float, h: float, motion: Vector3) -> Vector3:
 					p.z = c.z + .5 + d.y
 	# Terrain slopes: walk up gentle ones, slide along steep ones.
 	var run := Vector2(p.x - start.x, p.z - start.z).length()
-	if run > 0 and _too_steep(p, start, run, hw):
+	if run > 0 and _too_steep(p, start, run, hw, h):
 		hit_wall = true
 		var n := terrain_normal(p + Vector3.UP * .4)
 		n.y = 0
@@ -466,13 +549,13 @@ func move_box(p: Vector3, hw: float, h: float, motion: Vector3) -> Vector3:
 		var m := Vector3(p.x - start.x, 0, p.z - start.z)
 		m -= n * minf(0, m.dot(n))
 		var q := Vector3(start.x + m.x, p.y, start.z + m.z)
-		if _too_steep(q, start, m.length(), hw) or box_hits(q, hw, h):
+		if _too_steep(q, start, m.length(), hw, h) or box_hits(q, hw, h, who):
 			q = Vector3(start.x, p.y, start.z)
 		p = q
 	p.y = _lift(p)
 	# Vertical.
 	p.y += motion.y
-	if box_hits(p, hw, h):
+	if box_hits(p, hw, h, who):
 		if motion.y > 0:
 			hit_ceil = true
 			p.y = floorf(p.y + h) - h - EPS
@@ -494,14 +577,16 @@ func move_box(p: Vector3, hw: float, h: float, motion: Vector3) -> Vector3:
 	return p
 
 
-func _too_steep(p: Vector3, start: Vector3, run: float, hw: float) -> bool:
+func _too_steep(p: Vector3, start: Vector3, run: float, hw: float, h: float) -> bool:
 	var dir := Vector3(p.x - start.x, 0, p.z - start.z).normalized()
-	return _lift(p) - p.y > run * 1.5 + .04 or density(p + dir * hw + Vector3.UP * .95) > SOLID_D
+	return _lift(p) - p.y > run * 1.5 + .04 or density(p + dir * hw + Vector3.UP * .95) > SOLID_D \
+		or density(p + dir * hw * .5 + Vector3.UP * (h - .1)) > SOLID_D + 12
 
 
 ## Returns {} on a miss, else {cell, prev, dist}. prev is the empty cell in front of the hit.
-func raycast(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
-	var best := _ray_built(from, dir, reach)
+## all: also hit traps, ladders and gates, for building and digging. Shots pass through those.
+func raycast(from: Vector3, dir: Vector3, reach: float, all := false) -> Dictionary:
+	var best := _ray_built(from, dir, reach, all)
 	if best:
 		reach = best.dist
 	var t := 0.0
@@ -515,12 +600,12 @@ func raycast(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 			var prev := Vector3i((p + n * .5).floor())
 			while block(prev) != AIR and prev.y < SY - 1:
 				prev.y += 1
-			return {cell = c, prev = prev, dist = t, normal = n}
+			return {cell = c, prev = prev, dist = t, normal = n, ground = true}
 		t += .2
 	return best
 
 
-func _ray_built(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
+func _ray_built(from: Vector3, dir: Vector3, reach: float, all: bool) -> Dictionary:
 	var c := Vector3i(from.floor())
 	var step := Vector3i(dir.sign())
 	var delta := Vector3.INF
@@ -533,8 +618,12 @@ func _ray_built(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
 	var t := 0.0
 	while t <= reach:
 		var b := block(c)
-		if b > TRUNK or (b == TRUNK and _ray_near_trunk(from, dir, c)):
-			return {cell = c, prev = prev, dist = t, normal = Vector3(prev - c) if prev != c else -dir}
+		var stops := b > TRUNK and solid_of[b] & FOR_PLAYERS != 0
+		if all and b > TRUNK and not stops: # floor traps only fill the bottom of their cell
+			var low := minf(from.y + dir.y * t, from.y + dir.y * side[side.min_axis_index()])
+			stops = b == GATE or b == LADDER or low < c.y + .3
+		if stops or (b == TRUNK and _ray_near_trunk(from, dir, c)):
+			return {cell = c, prev = prev, dist = t, normal = Vector3(prev - c) if prev != c else -dir, ground = false}
 		prev = c
 		var a := side.min_axis_index()
 		t = side[a]

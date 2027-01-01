@@ -30,7 +30,14 @@ void fragment() {
 	float slope = 1.0 - n.y + (a - 0.5) * 0.25;
 	float d = clamp(max(smoothstep(0.1, 0.24, slope), weights.y * 1.5) + smoothstep(0.62, 0.72, b * 0.7 + a * 0.35), 0.0, 1.0);
 	float r = clamp(max(smoothstep(0.42, 0.6, slope), weights.x * 1.3), 0.0, 1.0);
-	ALBEDO = mix(mix(grass, dirt, d), rock, r);
-	ROUGHNESS = 0.96;
-	SPECULAR = 0.2;
+	vec3 base = mix(mix(grass, dirt, d), rock, r);
+	vec2 vein = clamp(COLOR.ba * (1.0 - plain) * 1.4, 0.0, 1.0);
+	float relic = vein.x * vein.y;
+	float traces = smoothstep(0.55, 0.62, fract((wp.x + wp.z) * 2.3) * 0.5 + a * 0.5);
+	base = mix(base, mix(vec3(0.03, 0.12, 0.07), vec3(0.55, 0.42, 0.12), traces), vein.x);
+	base = mix(base, vec3(0.012, 0.011, 0.014), vein.y * (1.0 - relic));
+	ALBEDO = mix(base, vec3(0.7, 0.45, 0.08) * (0.4 + c), relic);
+	EMISSION = vec3(0.9, 0.5, 0.1) * relic * smoothstep(0.5, 0.75, c) * 0.8 + vec3(0.1, 0.5, 0.25) * vein.x * (1.0 - relic) * traces * 0.12;
+	ROUGHNESS = mix(0.96, 0.12, vein.y * (1.0 - relic));
+	SPECULAR = mix(0.2, 0.7, vein.y);
 }

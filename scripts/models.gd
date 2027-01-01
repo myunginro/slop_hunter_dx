@@ -73,8 +73,12 @@ static func _ball(size: Vector3, pos: Vector3, color: Color, rot := Vector3.ZERO
 
 static func enemy(kind: int) -> ArrayMesh:
 	if not _cache.has(kind):
-		var parts: Array = [_slopling(), _climber(), _cherub(), _unicorn(), _hyperscaler()][kind]
-		_cache[kind] = bake(parts, slop_mat(), false)
+		if kind == Foes.DEEPFAKE:
+			_cache[kind] = bake(_human_parts(Color("4a7ac0")), slop_mat(), false)
+			return _cache[kind]
+		var makers: Array[Callable] = [_slopling, _climber, _cherub, _unicorn, _hyperscaler, _leader, _scammer, _app, _trial, _slopling,
+			_miner, _rsa, _tunneler, _treb, _scraper, _zeroday, _influencer, _spam]
+		_cache[kind] = bake(makers[kind].call(), slop_mat(), false)
 	return _cache[kind]
 
 
@@ -174,6 +178,122 @@ static func _unicorn() -> Array:
 	return p
 
 
+## A body, a head and two legs: the base most corporate slop is generated from.
+static func _suit(body: Color, skin: Color, arms: int, reach: float) -> Array:
+	var p := [
+		_ball(Vector3(.6, .95, .45), Vector3(0, .95, 0), body), _ball(Vector3(.45, .5, .44), Vector3(0, 1.6, 0), skin),
+		_ball(Vector3(.22, .65, .22), Vector3(-.15, .3, 0), body.darkened(.3)), _ball(Vector3(.22, .65, .22), Vector3(.15, .3, 0), body.darkened(.3)),
+	]
+	_face(p, Vector3(0, 1.6, -.22), .85)
+	for i in arms:
+		var s := -1.0 if i % 2 == 0 else 1.0
+		p.append(_ball(Vector3(.16, .16, reach), Vector3(s * .36, 1.2 - i * .1, -reach * .4), body, Vector3(10, -s * 10, 0)))
+		_hand(p, Vector3(s * .42, 1.25 - i * .1, -reach * .85), skin, 6)
+	return p
+
+
+static func _leader() -> Array:
+	var p := _suit(Color(.25, .3, .4), Color(.95, .75, .6), 2, .5)
+	p.append(_ball(Vector3(.5, .2, .48), Vector3(0, 1.82, .03), Color(.6, .6, .62)))
+	p.append(_ball(Vector3(1.0, .6, .06), Vector3(0, 2.4, 0), Color(.95, .97, 1))) # a permanent speech bubble
+	for i in 3:
+		p.append(_ball(Vector3(.6, .05, .05), Vector3(0, 2.52 - i * .12, -.04), Color(.1, .4, .75)))
+	return p
+
+
+static func _scammer() -> Array:
+	var p := _suit(Color(.55, .5, .2), Color(.8, .6, .5), 2, .6)
+	p.append(_ball(Vector3(.14, .4, .14), Vector3(.3, 1.6, -.05), Color(.05, .05, .08))) # headset
+	p.append(_ball(Vector3(.55, .1, .5), Vector3(0, 1.85, 0), Color(.05, .05, .08)))
+	return p
+
+
+static func _app() -> Array:
+	var p := [_ball(Vector3(1.0, 1.8, .4), Vector3(0, .95, 0), Color(.1, .1, .14)), _ball(Vector3(.85, 1.55, .3), Vector3(0, .95, -.09), Color(.55, .3, 1))]
+	_face(p, Vector3(0, 1.2, -.22), 1.2)
+	for i in 6:
+		p.append(_ball(Vector3(.18, .18, .08), Vector3((i % 3 - 1) * .24, .62 - (i / 3) * .24, -.2), Color.from_hsv(i / 6.0, .8, 1)))
+	p.append(_ball(Vector3(.3, .3, .2), Vector3(.45, 1.75, -.1), Color(1, .1, .1))) # notification
+	return p
+
+
+static func _trial() -> Array:
+	var p := [_ball(Vector3(.45, .55, .4), Vector3(0, .32, 0), Color(.4, 1, .6))]
+	_face(p, Vector3(0, .38, -.18), .7)
+	return p
+
+
+static func _miner() -> Array:
+	var p := [_ball(Vector3(.8, .8, 1.1), Vector3(0, .5, 0), Color(.5, .4, .55)), _ball(Vector3(.5, .22, .5), Vector3(0, .95, -.2), Color(1, .8, .1))]
+	_face(p, Vector3(0, .6, -.52), .9)
+	_hand(p, Vector3(-.5, .35, -.55), Color(1, .6, .6), 8)
+	_hand(p, Vector3(.5, .35, -.55), Color(1, .6, .6), 7)
+	return p
+
+
+static func _rsa() -> Array:
+	var p := [_ball(Vector3(1.7, 1.5, 2.2), Vector3(0, 1.2, .1), Color(.35, .4, .5), Vector3.ZERO, 20), _ball(Vector3(.9, .9, 1.5), Vector3(0, 1.1, -1.3), Color(.8, .7, .3))]
+	_face(p, Vector3(0, 1.75, -.95), 1.5)
+	for i in 6:
+		p.append(_ball(Vector3(.35, .8, .35), Vector3(-.6 + (i % 3) * .6, .35, -.5 + (i / 3) * 1.0), Color(.2, .22, .3)))
+	p.append(_ball(Vector3(.2, .7, .2), Vector3(0, 2.2, .3), Color(1, .85, .2))) # a key, sort of
+	p.append(_ball(Vector3(.55, .5, .15), Vector3(0, 2.6, .3), Color(1, .85, .2)))
+	return p
+
+
+static func _tunneler() -> Array:
+	var p := []
+	for i in 3: # three overlapping states
+		p.append(_ball(Vector3(.7, 1.7, .6), Vector3((i - 1) * .28, 1.0, (i % 2) * .15), [Color(.2, .9, 1), Color(.6, .3, 1), Color(1, .3, .8)][i]))
+	_face(p, Vector3(-.2, 1.5, -.3), 1.0)
+	_face(p, Vector3(.25, 1.2, -.28), .8)
+	return p
+
+
+static func _treb() -> Array:
+	var p := [_ball(Vector3(1.6, .7, 1.9), Vector3(0, .7, 0), Color(.25, .5, .3), Vector3.ZERO, 16), _ball(Vector3(.3, .3, 2.6), Vector3(0, 1.8, .2), Color(.2, .3, .25), Vector3(-35, 0, 0)), _ball(Vector3(.7, .3, .5), Vector3(0, 2.5, 1.1), Color(.1, .9, .4))]
+	_face(p, Vector3(0, .85, -.92), 1.3)
+	for i in 4:
+		p.append(_ball(Vector3(.3, .7, .7), Vector3(-.8 if i % 2 == 0 else .8, .4, -.6 + (i / 2) * 1.2), Color(.1, .12, .12)))
+	return p
+
+
+static func _scraper() -> Array:
+	var p := [_ball(Vector3(.6, .5, .9), Vector3(0, .7, 0), Color(.9, .5, .1))]
+	_face(p, Vector3(0, .8, -.42), .9)
+	for i in 8: # it is a crawler, after all
+		var s := -1.0 if i < 4 else 1.0
+		p.append(_ball(Vector3(.7, .09, .09), Vector3(s * .5, .55, -.3 + (i % 4) * .22), Color(.4, .2, .05), Vector3(0, 0, s * 35)))
+		p.append(_ball(Vector3(.08, .6, .08), Vector3(s * .78, .28, -.3 + (i % 4) * .22), Color(.4, .2, .05)))
+	return p
+
+
+static func _zeroday() -> Array:
+	var p := [_ball(Vector3(2.0, 1.5, 2.0), Vector3(0, .75, 0), Color(.1, .5, .2), Vector3.ZERO, 24)]
+	for i in 12: # pop-ups and stolen passwords, half digested
+		var a := i * 2.4
+		p.append(_ball(Vector3(.5, .35, .2), Vector3(cos(a) * .75, .4 + (i % 4) * .3, sin(a) * .75), Color.from_hsv(fmod(i * .23, 1.0), .7, 1), Vector3(0, -rad_to_deg(a) + 90, 0)))
+	_face(p, Vector3(0, 1.0, -.95), 1.6)
+	_face(p, Vector3(.6, 1.35, -.5), .7)
+	return p
+
+
+static func _influencer() -> Array:
+	var p := _suit(Color(1, .5, .75), Color(1, .78, .66), 2, .75)
+	for i in 14: # ring light halo
+		var a := TAU * i / 14
+		p.append(_ball(Vector3(.16, .16, .1), Vector3(cos(a) * .5, 1.65 + sin(a) * .5, .15), Color(1, 1, .9), Vector3.ZERO, 6))
+	p.append(_ball(Vector3(.6, .5, .5), Vector3(0, 1.75, .08), Color(.95, .85, .5)))
+	return p
+
+
+static func _spam() -> Array:
+	var p := [_ball(Vector3(.6, .4, .12), Vector3(0, .25, 0), Color(.98, .97, .9)), _ball(Vector3(.14, .14, .1), Vector3(0, .28, -.06), Color(.9, .1, .1), Vector3.ZERO, 6)]
+	for s: float in [-1.0, 1.0]:
+		p.append(_ball(Vector3(.5, .16, .05), Vector3(s * .42, .35, .05), Color(.8, .9, 1), Vector3(0, 0, s * 25), 6))
+	return p
+
+
 ## The boss: a data centre that grew a face and got up.
 static func _hyperscaler() -> Array:
 	var shell := Color(.75, .8, .9)
@@ -210,7 +330,24 @@ static func _cyl(r: float, h: float, pos: Vector3, color: Color, rot := Vector3.
 	return [m, Transform3D(Basis.from_euler(rot * PI / 180.0), pos), color]
 
 
+## Builds from the compact part lists in Items and Builds.
+static func from_parts(key: String, list: Array) -> ArrayMesh:
+	if _cache.has(key):
+		return _cache[key]
+	var parts: Array = []
+	for p: Array in list:
+		var rot: Vector3 = p[4] if p.size() > 4 else Vector3.ZERO
+		match p[0]:
+			0: parts.append(_box(p[1], p[2], p[3], rot))
+			1: parts.append(_cyl(p[1].x, p[1].y, p[2], p[3], rot))
+			2: parts.append(_ball(p[1], p[2], p[3], rot, 8))
+	return _baked(key, parts)
+
+
 static func machine(kind: int) -> ArrayMesh:
+	var info := Builds.of(kind)
+	if not info.parts.is_empty():
+		return from_parts("m%d" % kind, info.parts)
 	var steel := Color("6d7076")
 	var black := Color("26262a")
 	match kind:
@@ -256,24 +393,26 @@ static func prop(kind: int) -> ArrayMesh:
 			_box(Vector3(.45, .26, .24), Vector3(0, .14, 0), Color("5c6636")), _box(Vector3(.47, .06, .26), Vector3(0, .28, 0), Color("4a522c")), _box(Vector3(.25, .1, .01), Vector3(0, .14, -.125), Color("e8d27a"))])
 		Items.MEDKIT: return _baked("med", [
 			_box(Vector3(.45, .3, .2), Vector3(0, .16, 0), Color("e8e4d8")), _box(Vector3(.2, .06, .01), Vector3(0, .16, -.105), Color("3f9a55")), _box(Vector3(.06, .2, .01), Vector3(0, .16, -.105), Color("3f9a55"))])
+	if kind == Items.LOOT:
+		return _baked("loot", [_box(Vector3(.4, .3, .4), Vector3(0, .16, 0), Color("cbb58a"), Vector3(0, 15, 0)), _box(Vector3(.42, .04, .1), Vector3(0, .31, 0), Color("e8e4d8"), Vector3(0, 15, 0))])
 	return _baked("crate", [
 		_box(Vector3(.8, .55, .55), Vector3(0, .28, 0), Color("8a6a42")), _box(Vector3(.84, .08, .59), Vector3(0, .12, 0), Color("6b4f30")), _box(Vector3(.84, .08, .59), Vector3(0, .46, 0), Color("6b4f30")),
 		_box(Vector3(.3, .3, .01), Vector3(0, .3, -.3), Color("e8c93a"), Vector3(0, 0, 8))])
 
 
 ## A little glowing arrow over supplies.
-static func marker(rare: bool) -> CylinderMesh:
-	var key := "marker%s" % rare
+static func marker(color: Color, rare: bool) -> CylinderMesh:
+	var key := "marker%s%s" % [color.to_html(), rare]
 	if not _cache.has(key):
 		var m := CylinderMesh.new()
-		m.top_radius = .11 if not rare else .2
+		m.top_radius = .2 if rare else .11
 		m.bottom_radius = 0
-		m.height = .22 if not rare else .4
+		m.height = .4 if rare else .22
 		m.radial_segments = 4
 		m.rings = 0
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color("ffd84a") if not rare else Color("6affc4")
+		mat.albedo_color = color
 		m.material = mat
 		_cache[key] = m
 	return _cache[key]
@@ -295,9 +434,13 @@ static func cables(points: PackedVector3Array) -> ArrayMesh:
 
 
 static func human(shirt: Color) -> ArrayMesh:
+	return bake(_human_parts(shirt), human_mat(), true)
+
+
+static func _human_parts(shirt: Color) -> Array:
 	var skin := Color("d9a27c")
 	var jeans := Color("35507a")
-	return bake([
+	return [
 		_box(Vector3(.5, .62, .28), Vector3(0, 1.0, 0), shirt),
 		_box(Vector3(.52, .08, .3), Vector3(0, 1.12, 0), shirt.darkened(.45)),
 		_box(Vector3(.52, .08, .3), Vector3(0, .88, 0), shirt.darkened(.45)),
@@ -312,20 +455,26 @@ static func human(shirt: Color) -> ArrayMesh:
 		_box(Vector3(.22, .1, .34), Vector3(.13, .05, -.04), Color("d8402f")),
 		_box(Vector3(.15, .15, .55), Vector3(-.3, 1.15, -.25), skin),
 		_box(Vector3(.15, .15, .55), Vector3(.3, 1.15, -.25), skin),
-	], human_mat(), true)
+	]
 
 
-## Held items. Weapons are 0..4; anything from 10 up is a build item.
+## Held items. Below 100: weapon index. From 100: build index.
 static func tool(kind: int) -> ArrayMesh:
-	if kind >= 10:
-		match Items.BUILDS[kind - 10].block:
+	if kind >= 100:
+		var block: int = Builds.LIST[kind - 100].block
+		match block:
 			World.PLANK:
 				var planks: Array = []
 				for i in 4:
 					planks.append(_box(Vector3(.16, .04, 1.0), Vector3((i % 2) * .05, -.1 + i * .045, -.25), Color("b08a58").darkened(.1 * (i % 3)), Vector3(0, i * 3 - 4, 0)))
 				return _baked("planks", planks)
 			World.BRICK: return _baked("brick", [_box(Vector3(.2, .12, .4), Vector3(0, -.05, -.25), Color("8f4a38"), Vector3(0, 20, 0))])
-		return machine(Items.BUILDS[kind - 10].block)
+			World.PLATE: return _baked("plate", [_box(Vector3(.6, .45, .06), Vector3(0, 0, -.35), Color("5f6f7a"), Vector3(0, 15, 5))])
+			World.FIREWALL: return _baked("fwall", [_box(Vector3(.3, .18, .45), Vector3(0, -.05, -.3), Color("5a2a22"), Vector3(0, 20, 0))])
+			World.FILL: return _baked("fill", [_ball(Vector3(.4, .28, .4), Vector3(0, -.02, -.3), Color("80593a"), Vector3.ZERO, 6)])
+		return machine(block)
+	if kind > Items.DISCS:
+		return from_parts("w%d" % kind, Items.WEAPONS[kind].parts)
 	var parts: Array = []
 	var black := Color("26262a")
 	match kind:
@@ -380,3 +529,14 @@ static func the_box() -> ArrayMesh:
 		_box(Vector3(.42, .42, .03), Vector3(.2, .58, .08), Color("f2d24a"), Vector3(-14, 0, -7)),
 		_box(Vector3(.2, .3, .2), Vector3(.25, .5, -.18), Color("8d8d95"), Vector3(0, 30, 0)),
 	], human_mat(), true)
+
+
+## Builds every model up front. Baking an enemy takes long enough to drop frames mid-fight.
+static func warm_up() -> void:
+	for k in Foes.LIST.size():
+		enemy(k)
+	for i in Items.WEAPONS.size() - 1:
+		tool(i)
+	for b: Dictionary in Builds.LIST:
+		if b.block >= World.GEN and b.block != World.FILL:
+			machine(b.block)

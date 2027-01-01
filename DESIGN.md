@@ -16,6 +16,18 @@ The game is ironic. It is, itself, a slop app, and it knows it.
 - **Look:** early Source-engine mood: organic terrain, real slopes, worn materials, muted light. Handmade humans against smooth AI slop (see Art direction)
 - **References:** Boxhead 2Play, Minecraft, Factorio
 
+## Built so far
+
+Playable on one map, solo or co-op. The data tables are the source of truth: `items.gd` (weapons, gear, knick-knacks), `builds.gd` (buildables), `foes.gd` (enemies, wave themes, run modifiers), `unlocks.gd` (permanent unlocks).
+
+- **Loot:** 26 weapons, 25 pieces of gear in 4 slots, 23 stacking knick-knacks, 4 rarities. Crates and dug-up relics drop them. You carry 6 weapons.
+- **Building:** 37 buildables. A run starts with the basics and learns the rest from blueprints, so every fort is different.
+- **Digging:** trenches, tunnels and refilling. Weak spots double your speed. Veins of junk, tar and relics are buried around the map.
+- **Horde:** 18 enemies in 10 wave themes. Each theme names its counter 25 seconds ahead, or straight away with a Ham Radio. Themes never repeat back to back.
+- **Variety:** some runs get a "patch note" that changes one rule. Milestones permanently add items to the loot pool.
+
+Different from the plan below, for now: the Zero-Day eats machines but does not turn turrets or split, and Prompt Bros, survivors, Holdouts and the other maps are not built.
+
 ## Pillars
 
 1. **Stronger means louder.** Every power upgrade attracts worse hordes.

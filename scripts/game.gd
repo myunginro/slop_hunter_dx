@@ -27,6 +27,12 @@ var burning := false
 var burn := 0.0
 var over := false
 var won := false
+var mod := 0 # this run's rule change, an index into Foes.MODS
+var gravity := 1.0
+var theme := 0 # index into Foes.THEMES
+var hint := "" # what we know about the next wave
+var known: Array = Builds.starters() # blueprints the team can build
+var perks := {} # peer -> gear stats the host needs
 var doom := 0.0 # 0..100: how close the AI is to the Singularity
 var boss: Enemy
 var taken := 0 # supplies picked up by this player, for the tutorial
@@ -42,7 +48,7 @@ var started := false
 var hosting := false # cached: asking the multiplayer API after a disconnect is an error
 var sim_ms := 0.0
 var kills := 0
-var broken: Array[int] = [0, 0, 0, 0, 0] # blocks destroyed, by enemy kind
+var broken: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] # blocks destroyed, by enemy kind
 
 var _me: Player
 var _next_id := 1
@@ -51,6 +57,10 @@ var _spawn_left := 0
 var _spawn_t := 0.0
 var _spawn_dir := 0.0
 var _wave_t := 0.0
+var _deck: Array = []
+var _budget := 0.0
+var _lobbed: Array = [] # [seconds until impact, where, damage]
+var _machines_built := 0
 var _sync_t := 0.0
 var _shown_night := -1.0
 var _snap_t := 0.0
@@ -137,7 +147,13 @@ func _to_menu(why: String) -> void:
 	hud.status.text = why
 
 
+func _exit_tree() -> void:
+	Unlocks.save()
+
+
 func _clear() -> void:
+	Unlocks.save()
+	perks.clear()
 	started = false
 	hosting = false
 	boss = null
@@ -174,6 +190,16 @@ func _begin_host() -> void:
 	doom = 0
 	_spawn_left = 0
 	stash = Items.START.duplicate()
+	known = Builds.starters()
+	_deck.clear()
+	_lobbed.clear()
+	hint = ""
+	_machines_built = 0
+	set_mod(0 if _bench or OS.get_cmdline_user_args().has("--test") else randi_range(0, Foes.MODS.size() - 1))
+	if mod == Foes.M_SALE:
+		for i in 4:
+			_learn(Items.roll(1, 0, known), true)
+	_pick_theme()
 	world = World.new()
 	add_child(world)
 	world.generate(int(_args.get("seed", str(randi() % 100000 if not _bench else 1999))))
@@ -183,11 +209,14 @@ func _begin_host() -> void:
 	c.y = world.top_y(c.x, c.z)
 	_enter(Vector3(c.x + .5, world.ground(c.x + .5, c.z + .5), c.z + .5))
 	_set_goals()
+	var warm := Time.get_ticks_msec()
+	Models.warm_up()
+	print_verbose("models built in %d ms" % (Time.get_ticks_msec() - warm))
 	if _bench:
 		_bench_fort(c)
 	else:
 		_scatter(true)
-		toast("Protect the Box. Forage, build, then get loud.", 6)
+		toast("Protect the Box. Forage, build, then get loud." + ("\nPATCH NOTES: %s. %s" % [Foes.MODS[mod].name, Foes.MODS[mod].text] if mod else ""), 9)
 
 
 func _enter(box: Vector3) -> void:
@@ -199,7 +228,7 @@ func _enter(box: Vector3) -> void:
 	power = Power.new()
 	add_child(power)
 	for i in world.vox.size():
-		if world.vox[i] >= World.GEN:
+		if world.vox[i] > World.RUIN:
 			power.add(i, world.vox[i])
 	started = true
 	hud.playing(true)
@@ -247,7 +276,7 @@ func hello(player_name: String) -> void:
 	names[id] = player_name.left(16)
 	welcome.rpc_id(id, world.pack(), box_pos)
 	for p: int in props:
-		put_prop.rpc_id(id, p, props[p].kind, props[p].node.position)
+		put_prop.rpc_id(id, p, props[p].kind, props[p].node.position, props[p].item)
 	set_names.rpc(names)
 
 
@@ -265,10 +294,10 @@ func _sender() -> int:
 
 @rpc("any_peer", "call_local", "reliable")
 func req_place(i: int, item: int) -> void:
-	if not hosting or i < 0 or i >= world.vox.size() or world.vox[i] != World.AIR or item < 0 or item >= Items.BUILDS.size():
+	if not hosting or i < 0 or i >= world.vox.size() or world.vox[i] != World.AIR or item < 0 or item >= Builds.LIST.size() or not item in known:
 		return
-	var info: Dictionary = Items.BUILDS[item]
-	if not affordable(info.cost):
+	var info: Dictionary = Builds.LIST[item]
+	if not affordable(info.cost) or info.block == World.FILL:
 		return
 	var cell := AABB(Vector3(World.cell_of(i)), Vector3.ONE)
 	if cell.intersects(AABB(box_pos - Vector3(.5, 0, .5), Vector3(1, .9, 1))):
@@ -276,42 +305,210 @@ func req_place(i: int, item: int) -> void:
 	for p: Player in players.values():
 		if p.alive and cell.intersects(AABB(p.position - Vector3(Player.HW, 0, Player.HW), Vector3(Player.HW * 2, Player.H, Player.HW * 2))):
 			return
-	for e: Enemy in enemies.values():
-		if cell.intersects(e.aabb()):
-			return
-	for k: String in info.cost:
-		stash[k] -= info.cost[k]
+	if info.solid & World.FOR_SLOP:
+		for e: Enemy in enemies.values():
+			if cell.intersects(e.aabb()) and not e.hidden():
+				return
+	if randf() * 100 >= perk(_sender(), "cheap"):
+		for k: String in info.cost:
+			stash[k] -= info.cost[k]
+	if info.block >= World.GEN:
+		_machines_built += 1
+		_record("machines", _machines_built)
 	put_block.rpc(i, info.block)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func req_dig(i: int) -> void:
-	if not hosting or i < 0 or i >= world.vox.size():
-		return
-	var b := world.vox[i]
-	damage_block(World.cell_of(i), 30)
-	if world.vox[i] == World.AIR and b != World.AIR:
-		match b:
-			World.TRUNK: gain("wood", 10)
-			World.STONE: gain("stone", 2)
-			World.RUIN: gain("stone", 1)
-			World.PLANK: gain("wood", 1)
-			World.BRICK: gain("stone", 1)
-			World.GEN, World.BATTERY, World.LIGHT, World.SENTRY:
-				for it in Items.BUILDS:
-					if it.block == b:
-						gain("scrap", it.cost.scrap)
+func set_perks(p: Dictionary) -> void:
+	if hosting:
+		perks[_sender()] = p
+
+
+func perk(id: int, key: String) -> float:
+	return perks.get(id, {}).get(key, 0.0)
+
+
+## The best luck and quietness on the team count for everyone.
+func team_perk(key: String) -> float:
+	var best := 0.0
+	for id: int in perks:
+		if players.has(id):
+			best = maxf(best, perk(id, key))
+	return best
 
 
 @rpc("any_peer", "call_local", "reliable")
-func req_hit(id: int, dmg: int, force: Vector3, pct: int) -> void:
+func req_dig(i: int, bonus: float) -> void:
+	if not hosting or i < 0 or i >= world.vox.size():
+		return
+	var b := world.vox[i]
+	if b < World.TRUNK:
+		return
+	damage_block(World.cell_of(i), int(30 * clampf(bonus, 0, 2) * (1.0 + perk(_sender(), "dig") / 100)))
+	if world.vox[i] != World.AIR:
+		return
+	match b:
+		World.TRUNK: gain("wood", 10)
+		World.RUIN:
+			gain("stone", 1)
+			if randf() < .4:
+				gain("scrap", 1)
+		_:
+			for k: String in Builds.of(b).get("cost", {}): # salvage your own work for full price
+				gain(k, Builds.of(b).cost[k])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func req_carve(at: Vector3, bonus: float) -> void:
+	if not hosting:
+		return
+	carve_fx.rpc(at, 1.5, 125.0 * clampf(bonus, 1, 2) * (1.0 + perk(_sender(), "dig") / 100))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func req_fill(at: Vector3) -> void:
+	if not hosting or stash.dirt < 3 or at.distance_to(box_pos) < 2:
+		return
+	stash.dirt -= 3
+	carve_fx.rpc(at, 1.4, -140.0)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func req_hit(id: int, dmg: int, force: Vector3, pct: int, fx: int, leech: int) -> void:
 	if not hosting or not enemies.has(id):
 		return
 	var e: Enemy = enemies[id]
-	if e.kind != Enemy.BOSS:
-		e.pct = mini(e.pct + clampi(pct, 0, 20), 250)
-		e.knock(force.limit_length(14))
-	hurt_enemy(e, clampi(dmg, 0, 100))
+	if e.hidden():
+		return
+	if e.kind != Foes.BOSS:
+		e.pct = mini(e.pct + clampi(pct, 0, 40), 250)
+		e.knock(force.limit_length(20))
+		if fx & Items.SLOW:
+			e.slow = 2.5
+		if fx & Items.STUN:
+			e.stun = maxf(e.stun, 1.0 / e.foe.mass)
+	if fx & Items.BURN:
+		e.burn = 4.0
+	hurt_enemy(e, int(clampi(dmg, 0, 2000) * (1.5 if mod == Foes.M_GLASS else 1.0)))
+	if leech > 0 and not enemies.has(id):
+		heal.rpc_id(_sender(), leech)
+
+
+## A friendly explosion: hurts slop, leaves your fort alone.
+@rpc("any_peer", "call_local", "reliable")
+func req_blast(at: Vector3, radius: float, dmg: int) -> void:
+	if hosting:
+		blast(at, minf(radius, 10), clampi(dmg, 0, 2000))
+
+
+func blast(at: Vector3, radius: float, dmg: int) -> void:
+	boom.rpc(at, radius)
+	for e: Enemy in enemies.values():
+		var d := e.chest().distance_to(at) - e.girth()
+		if d < radius and not e.hidden():
+			var f := 1.0 - maxf(d, 0) / radius * .6
+			e.pct = mini(e.pct + 10, 250)
+			e.knock((e.chest() - at).normalized() * 9 * f + Vector3.UP * 4)
+			hurt_enemy(e, int(dmg * f))
+
+
+@rpc("any_peer", "call_local", "reliable")
+func req_zap(id: int, dmg: int) -> void:
+	if hosting and enemies.has(id):
+		zap(enemies[id].chest() + Vector3.UP, enemies[id], 4, dmg)
+
+
+## Lightning that hops between nearby enemies.
+func zap(from: Vector3, e: Enemy, jumps: int, dmg: int) -> void:
+	var done := {}
+	while e and jumps > 0:
+		jumps -= 1
+		done[e.id] = true
+		bolt.rpc(from, e.chest())
+		from = e.chest()
+		var next: Enemy = null
+		var near := 6.0
+		for o: Enemy in enemies.values():
+			var d := o.chest().distance_to(from)
+			if d < near and not done.has(o.id) and not o.hidden():
+				near = d
+				next = o
+		hurt_enemy(e, dmg)
+		e = next
+
+
+@rpc("any_peer", "call_local", "reliable")
+func req_gadget(act: String, at: Vector3) -> void:
+	if not hosting:
+		return
+	match act:
+		"phone":
+			for k: int in [Items.AMMO, Items.AMMO, Items.MEDKIT, Items.SCRAP, Items.FUEL]:
+				_drop_near(k, at, 0)
+			_drop_near(Items.CRATE, at, 0)
+		"pizza":
+			for p: Player in players.values():
+				if p.position.distance_to(at) < 10:
+					heal.rpc_id(p.peer, 60)
+		"boombox":
+			boom.rpc(at + Vector3.UP, 1.5)
+			for e: Enemy in enemies.values():
+				if e.position.distance_to(at) < 9 and e.kind != Foes.BOSS:
+					e.stun = 3.5
+					e.knock((e.position - at).normalized() * 7.5 + Vector3.UP * 3)
+		"charge":
+			boom.rpc(at, 3)
+			carve_fx.rpc(at, 3.0, 400.0)
+			blast(at, 4, 60)
+		"flame":
+			boom.rpc(at + Vector3.UP * .5, 1.6)
+			for e: Enemy in enemies.values():
+				if e.position.distance_to(at) < 3.2:
+					e.burn = 5
+					hurt_enemy(e, 70)
+
+
+## Unlocked and picked-up items thrown back on the ground.
+@rpc("any_peer", "call_local", "reliable")
+func req_drop(code: int, at: Vector3) -> void:
+	if hosting:
+		_drop_near(Items.LOOT, at, code)
+
+
+func _drop_near(kind: int, at: Vector3, item: int) -> void:
+	var a := randf() * TAU
+	var p := at + Vector3(cos(a), 0, sin(a)) * randf_range(1.0, 2.0)
+	p.x = clampf(p.x, 1, World.SX - 2)
+	p.z = clampf(p.z, 1, World.SZ - 2)
+	p.y = maxf(world.ground(p.x, p.z), minf(at.y, world.top_y(int(p.x), int(p.z))))
+	_add_prop(kind, p, item)
+
+
+func _learn(code: int, quiet := false) -> void:
+	@warning_ignore("integer_division")
+	if code / 1000 == Items.PLAN and not code % 1000 in known:
+		known.append(code % 1000)
+		if not quiet:
+			announce.rpc("BLUEPRINT: %s\n%s" % [Items.info(code).name, Items.info(code).tip], "done")
+
+
+func _record(what: String, n: int) -> void:
+	if not _bench:
+		record.rpc(what, n)
+
+
+## Each player keeps their own long-term unlocks.
+@rpc("authority", "call_local", "reliable")
+func record(what: String, n: int) -> void:
+	for code: int in Unlocks.record(what, n):
+		toast("UNLOCKED: %s\nIt can now turn up in crates." % Items.info(code).name, 7)
+		Sfx.ui("done")
+
+
+@rpc("authority", "call_local", "reliable")
+func set_mod(m: int) -> void:
+	mod = m
+	gravity = .55 if m == Foes.M_MOON else 1.0
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -325,12 +522,24 @@ func req_take(id: int) -> void:
 	if not hosting or not props.has(id):
 		return
 	var kind: int = props[id].kind
+	var item: int = props[id].item
+	var at: Vector3 = props[id].node.position
 	take_prop.rpc(id)
 	if Items.PROPS[kind].has("gives"):
+		var bonus := 1.0 + perk(_sender(), "forage") / 100
+		if kind == Items.FUEL and mod == Foes.M_FUEL:
+			bonus *= .5
 		for k: String in Items.PROPS[kind].gives:
-			gain(k, Items.PROPS[kind].gives[k])
+			gain(k, roundi(Items.PROPS[kind].gives[k] * bonus))
+	elif kind == Items.CRATE: # spill it on the floor so the team can argue
+		give.rpc_id(_sender(), kind, 0)
+		_drop_near(Items.LOOT, at, Items.roll(item, team_perk("luck"), known))
+		if item >= 2:
+			_drop_near(Items.LOOT, at, Items.roll(item - 1, team_perk("luck"), known))
+	elif kind == Items.LOOT and item >= Items.PLAN * 1000:
+		_learn(item)
 	else:
-		give.rpc_id(_sender(), kind)
+		give.rpc_id(_sender(), kind, item)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -340,9 +549,9 @@ func req_machine(i: int) -> void:
 
 
 @rpc("any_peer", "call_local", "reliable")
-func req_douse() -> void:
+func req_douse(n: float) -> void:
 	if hosting and burning and not over:
-		burn -= 6
+		burn -= minf(n, 6)
 		if burn <= 0:
 			burning = false
 			burn = 0
@@ -353,7 +562,7 @@ func gain(what: String, n: int) -> void:
 	stash[what] += n
 
 
-func hurt_enemy(e: Enemy, dmg: int) -> void:
+func hurt_enemy(e: Enemy, dmg: int, by_launch := false) -> void:
 	if not enemies.has(e.id):
 		return
 	e.hp -= dmg
@@ -365,14 +574,42 @@ func hurt_enemy(e: Enemy, dmg: int) -> void:
 		var at := e.position
 		var kind := e.kind
 		var copies := e.elite == Enemy.OPEN_SOURCED
+		if not _bench:
+			_record("kills", 1)
+			if by_launch:
+				_record("launched", 1)
+			if e.elite:
+				_record("elites", 1)
+				if randf() < .22:
+					_drop_near(Items.LOOT, at, Items.roll(1, team_perk("luck"), known))
+			if e.foe.cost >= 7:
+				_drop_near(Items.CRATE, at, 1)
+		if e.loot > 0:
+			gain("scrap", e.loot)
 		enemy_died.rpc(e.id)
-		if kind == Enemy.BOSS:
+		if kind == Foes.BOSS:
 			won = true
 			over = true
+			_record("wins", 1)
 			announce.rpc("THE SINGULARITY HAS BEEN POSTPONED INDEFINITELY", "done")
 		elif copies and enemies.size() < HORDE:
 			for i in 2:
 				_make_enemy(_take_id(), kind, at + Vector3(randf() - .5, .2, randf() - .5), 0, tier())
+		elif kind == Foes.APP:
+			for i in 3:
+				_make_enemy(_take_id(), Foes.TRIAL, at + Vector3(randf() - .5, .2, randf() - .5), 0, tier())
+
+
+## Trebuchets aim at the fort around the Box, not at people.
+func lob_gpu(from: Vector3, strength: float) -> void:
+	var to := box_pos
+	for i in 30:
+		var c := Vector3i((box_pos + Vector3(randf_range(-9, 9), randf_range(0, 4), randf_range(-9, 9))).floor())
+		if world.block(c) > World.TRUNK:
+			to = Vector3(c) + Vector3.ONE * .5
+			break
+	lob.rpc(from, to)
+	_lobbed.append([1.6, to, int(190 * strength)])
 
 
 func explode(at: Vector3, radius: float, dmg: int) -> void:
@@ -385,7 +622,7 @@ func explode(at: Vector3, radius: float, dmg: int) -> void:
 				var cell := c + Vector3i(x, y, z)
 				var d := (Vector3(cell) + Vector3.ONE * .5).distance_to(at)
 				if d < radius and world.block(cell) > World.TRUNK:
-					damage_block(cell, int(dmg * (1.0 - d / radius * .6)), Enemy.BOMBER)
+					damage_block(cell, int(dmg * (1.0 - d / radius * .6)), Foes.BOMBER)
 	for e: Enemy in enemies.values():
 		var d := e.position.distance_to(at)
 		if d < radius + 1 and d > .7:
@@ -397,8 +634,8 @@ func explode(at: Vector3, radius: float, dmg: int) -> void:
 
 # --- Foraging ----------------------------------------------------------------
 
-func _add_prop(kind: int, pos: Vector3) -> void:
-	put_prop.rpc(_next_prop, kind, pos)
+func _add_prop(kind: int, pos: Vector3, item := 0) -> void:
+	put_prop.rpc(_next_prop, kind, pos, item)
 	_next_prop += 1
 
 
@@ -416,12 +653,20 @@ func _scatter(first: bool) -> void:
 				if far > (12 if first else 25) and world.vox[World.idx(int(x), y - 1, int(z))] <= World.STONE:
 					_add_prop(kind, Vector3(x, world.ground(x, z), z))
 					break
-	# Ruins hold the good stuff.
-	for i in world.ruins.size():
-		var r := world.ruins[i]
-		if (first and i < 3) or (not first and randf() < .25):
-			_add_prop(Items.CRATE, Vector3(r.x + randf_range(-2, 2), r.y, r.z + randf_range(-1, 1)))
-		if first:
+	# Ruins hold most crates. Some turn up in the wild. Some runs are luckier than others.
+	var spots := world.ruins.map(func(r: Vector3i) -> Vector3: return Vector3(r) + Vector3(randf_range(-2, 2), 0, randf_range(-1, 1)))
+	spots.shuffle()
+	var crates := randi_range(3, 5) if first else randi_range(1, 3)
+	if mod == Foes.M_GOLD:
+		crates *= 2
+	for i in crates:
+		var at := Vector3(randf_range(6, World.SX - 6), 0, randf_range(6, World.SZ - 6))
+		if i < spots.size():
+			at = spots[i]
+		at.y = world.ground(at.x, at.z)
+		_add_prop(Items.CRATE, at, Items.crate_rarity(team_perk("luck")))
+	if first:
+		for r in world.ruins:
 			_add_prop(Items.FUEL, Vector3(r.x + 2.5, r.y, r.z - 1.5))
 
 
@@ -429,11 +674,11 @@ func _scatter(first: bool) -> void:
 func _in_reach(me: Player) -> Array:
 	if burning and me.position.distance_to(box_pos) < 3.2:
 		return ["box", 0]
-	var hit := world.raycast(me.cam.global_position, -me.cam.global_basis.z, 4.0)
+	var hit := world.raycast(me.cam.global_position, -me.cam.global_basis.z, 4.0, true)
 	if hit:
 		var c: Vector3i = hit.cell
 		var i := World.idx(c.x, c.y, c.z)
-		if power.machines.has(i) and power.machines[i].kind == World.GEN:
+		if power.machines.has(i) and power.machines[i].kind in [World.GEN, World.BIKE, World.REACTOR]:
 			return ["machine", i]
 	var best := []
 	var near := 2.6
@@ -451,8 +696,19 @@ func prompt(me: Player) -> String:
 		return ""
 	match t[0]:
 		"box": return "Hold E: put it out!"
-		"prop": return "E: take " + Items.PROPS[props[t[1]].kind].name
+		"prop":
+			var p: Dictionary = props[t[1]]
+			if p.kind == Items.LOOT:
+				var bag_full: bool = p.item < 2000 and me.bag.size() >= Items.BAG and not p.item % 1000 in me.bag
+				return "E: %s%s" % [Items.describe(p.item), "\n(bag full: swaps with your held weapon)" if bag_full else ""]
+			if p.kind == Items.CRATE:
+				return "E: open %s crate" % Items.RARITY[p.item]
+			return "E: take " + Items.PROPS[p.kind].name
 	var m: Dictionary = power.machines[t[1]]
+	if m.kind == World.BIKE:
+		return "Hold E: pedal for power"
+	if m.kind == World.REACTOR:
+		return "E: " + ("shut down" if m.on else "start")
 	var act := "start"
 	if m.on and m.fill > Power.TANK * .2:
 		act = "shut down"
@@ -468,13 +724,13 @@ func interact(me: Player) -> void:
 	if t.is_empty():
 		return
 	match t[0]:
-		"box": req_douse.rpc_id(1)
+		"box": req_douse.rpc_id(1, 6.0)
 		"prop":
 			taken += 1
 			req_take.rpc_id(1, t[1])
 		"machine":
 			req_machine.rpc_id(1, t[1])
-			me._use_t = .6
+			me._use_t = .3 if power.machines[t[1]].kind == World.BIKE else .6
 
 
 func toast(text: String, secs := 3.0) -> void:
@@ -502,15 +758,38 @@ func put_block(i: int, b: int) -> void:
 		return
 	var old := world.vox[i]
 	world.set_block(i, b)
-	if old >= World.GEN:
+	if old > World.RUIN:
 		power.remove(i)
 	built[b] = true
-	if b >= World.GEN:
+	if b > World.RUIN:
 		power.add(i, b)
 	var at := Vector3(World.cell_of(i)) + Vector3.ONE * .5
 	Sfx.at("place" if b != World.AIR else "crack", at)
 	if hosting:
 		_set_goals()
+
+
+@rpc("authority", "call_local", "reliable")
+func carve_fx(at: Vector3, r: float, amount: float) -> void:
+	if not world:
+		return
+	var got := world.carve(at, r, amount)
+	Sfx.at("dig" if amount > 0 else "place", at)
+	if not hosting or got.is_empty():
+		return
+	var n := 0
+	for kind: int in got:
+		n += got[kind]
+		match kind:
+			World.GRASS, World.DIRT: gain("dirt", got[kind])
+			World.STONE: gain("stone", got[kind])
+			World.JUNK: gain("scrap", got[kind] * 2)
+			World.TAR: gain("fuel", got[kind] * 2)
+			World.RELIC:
+				if randf() < .3 * got[kind]:
+					_drop_near(Items.LOOT, at, Items.roll(randi_range(1, 2), team_perk("luck"), known))
+					announce.rpc("You dug up a relic of the old world!", "done")
+	_record("dug", n)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -530,17 +809,31 @@ func hit_fx(id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func put_prop(id: int, kind: int, pos: Vector3) -> void:
+func put_prop(id: int, kind: int, pos: Vector3, item: int) -> void:
 	var m := MeshInstance3D.new()
 	m.mesh = Models.prop(kind)
 	m.position = pos
 	m.rotation.y = id * 2.1
 	add_child(m)
 	var marker := MeshInstance3D.new()
-	marker.mesh = Models.marker(kind == Items.CRATE)
+	var tint := Color("ffd84a")
+	if kind == Items.CRATE:
+		tint = Items.RARITY_COLOR[item]
+	elif kind == Items.LOOT:
+		tint = Items.RARITY_COLOR[Items.info(item).rarity]
+	marker.mesh = Models.marker(tint, kind >= Items.CRATE)
 	marker.position.y = 1.15
 	m.add_child(marker)
-	props[id] = {kind = kind, node = m}
+	if kind == Items.LOOT:
+		var tag := Label3D.new()
+		tag.text = Items.info(item).name
+		tag.modulate = tint
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.pixel_size = .005
+		tag.outline_size = 10
+		tag.position.y = .7
+		m.add_child(tag)
+	props[id] = {kind = kind, node = m, item = item}
 
 
 @rpc("authority", "call_local", "reliable")
@@ -552,25 +845,109 @@ func take_prop(id: int) -> void:
 
 
 @rpc("authority", "call_local", "reliable")
-func give(kind: int) -> void:
+func give(kind: int, item: int) -> void:
 	match kind:
 		Items.AMMO:
 			_me.ammo += 24
 			toast("+24 ammo")
 		Items.MEDKIT:
-			_me.hp = mini(100, _me.hp + 60)
+			heal(60)
 			toast("+60 health")
 		Items.CRATE:
-			_me.ammo += 12
-			for w: int in [Items.BOOMSTICK, Items.DISCS]:
-				if not _me.owned[w]:
-					_me.owned[w] = true
-					_me.set_tool(w)
-					Sfx.ui("done")
-					toast("%s!  %s" % [Items.WEAPONS[w].name, Items.WEAPONS[w].tip], 5)
-					return
-			_me.ammo += 24
-			toast("+36 ammo")
+			_me.ammo += 10
+		Items.LOOT:
+			var old := _me.take(item)
+			toast(Items.describe(item), 5)
+			Sfx.ui("done")
+			if old > 0:
+				req_drop.rpc_id(1, old, _me.position)
+
+
+@rpc("authority", "call_local", "reliable")
+func heal(n: int) -> void:
+	if _me and _me.alive:
+		_me.hp = minf(_me.max_hp(), _me.hp + n)
+
+
+@rpc("authority", "call_local", "unreliable")
+func bolt(from: Vector3, to: Vector3) -> void:
+	if started:
+		_line(from, to, Color("9ad0ff"), .06, .12)
+		Sfx.at("zap", from)
+
+
+## Thought Leader posts. Each player checks only themselves.
+@rpc("authority", "call_local", "reliable")
+func post(from: Vector3, v: Vector3, dmg: int) -> void:
+	if not started:
+		return
+	Sfx.at("swing", from)
+	var l := Label3D.new()
+	l.text = ["Agree?", "I'm humbled", "Hot take:", "Let that sink in.", "Thoughts?", "10x your fort", "Day 1 of building"].pick_random()
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 64
+	l.outline_modulate = Color("1a5fb0")
+	l.outline_size = 26
+	l.pixel_size = .006
+	l.position = from
+	add_child(l)
+	var life := 2.5
+	while life > 0 and started:
+		await get_tree().process_frame
+		var dt := get_process_delta_time()
+		life -= dt
+		if not started or world.raycast(l.position, v.normalized(), v.length() * dt + .1):
+			break
+		l.position += v * dt
+		if _me.alive and l.position.distance_to(_me.position + Vector3.UP) < .9:
+			hurt(dmg)
+			break
+	l.queue_free()
+
+
+@rpc("authority", "call_local", "reliable")
+func lob(from: Vector3, to: Vector3) -> void:
+	if not started:
+		return
+	Sfx.at("rocket", from)
+	var m := MeshInstance3D.new()
+	m.mesh = Models.machine(World.GPU)
+	add_child(m)
+	var tw := m.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		m.position = from.lerp(to, t) + Vector3.UP * sin(t * PI) * 12
+		m.rotation = Vector3(t * 9, t * 5, 0), 0.0, 1.0, 1.6)
+	tw.tween_callback(m.queue_free)
+
+
+@rpc("authority", "call_local", "unreliable")
+func machine_fx(i: int, to: Vector3, style: int) -> void:
+	if not power or not power.machines.has(i):
+		return
+	var m: Dictionary = power.machines[i]
+	var from := power.centre(i) + Vector3.UP * .4
+	if m.head:
+		m.head.look_at(to)
+	elif style != 5 and Vector2(to.x - from.x, to.z - from.z).length() > .1:
+		m.node.rotation.y = atan2(from.x - to.x, from.z - to.z)
+	match style:
+		0:
+			_line(from, to, Color("ffe88a"), .03, .05)
+			Sfx.at("sentry", from)
+		1:
+			_line(from, to, Color("d6f04a"), .1, .07)
+			Sfx.at("hit", from)
+		2:
+			_line(from, to + Vector3.UP * 3, Color("cfc7ab"), .16, .12)
+			Sfx.at("rocket", from)
+		3:
+			_line(from, to, Color("ff8a2a"), .35, .1)
+			Sfx.at("water", from)
+		4:
+			_line(from, to, Color("ff3030"), .08, .25)
+			Sfx.at("rail", from)
+		5:
+			Sfx.at("chord", from, randf_range(.8, 1.3))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -586,15 +963,6 @@ func boom(at: Vector3, radius: float) -> void:
 	tw.tween_property(m, "scale", Vector3.ONE * radius * 1.8, .12)
 	tw.tween_property(m, "scale", Vector3.ONE * .01, .15)
 	tw.tween_callback(m.queue_free)
-
-
-@rpc("authority", "call_local", "unreliable")
-func sentry_shot(i: int, to: Vector3) -> void:
-	if power and power.machines.has(i) and power.machines[i].head:
-		var head: Node3D = power.machines[i].head
-		head.look_at(to)
-		tracer(head.global_position - head.global_basis.z * .7, to)
-		Sfx.at("sentry", head.global_position)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -620,6 +988,10 @@ func sync_state(s: Dictionary) -> void:
 	burning = s.burning
 	over = s.over
 	won = s.won
+	known = s.known
+	hint = s.hint
+	if mod != s.mod:
+		set_mod(s.mod)
 	doom = s.doom
 	stash = s.stash
 	power.supply = s.supply
@@ -632,13 +1004,14 @@ func sync_state(s: Dictionary) -> void:
 func hurt(dmg: int) -> void:
 	if not _me or not _me.alive or _me.frozen:
 		return
-	_me.hp -= dmg
+	_me.damage(dmg * (1.5 if mod == Foes.M_GLASS else 1.0))
 	Sfx.ui("hurt")
 	if _me.hp <= 0:
+		_me.hp = 0
 		_me.alive = false
 		await get_tree().create_timer(4.0).timeout
 		if is_instance_valid(_me) and started:
-			_me.hp = 100
+			_me.hp = _me.max_hp()
 			_me.alive = true
 			_me.vel = Vector3.ZERO
 			_me.position = spawn_point()
@@ -650,19 +1023,20 @@ func snapshot(data: PackedByteArray) -> void:
 		return
 	_bytes += data.size()
 	var now := Time.get_ticks_msec()
-	for o in range(0, data.size(), 12):
+	for o in range(0, data.size(), 13):
 		var id := data.decode_u16(o)
 		if _dead.has(id):
 			continue
 		var pos := Vector3(data.decode_u16(o + 3), data.decode_u16(o + 5), data.decode_u16(o + 7)) / 512.0
 		var e: Enemy = enemies.get(id)
 		if e == null:
-			e = _make_enemy(id, data[o + 2] & 7, pos, (data[o + 2] >> 3) & 7)
+			e = _make_enemy(id, data[o + 2] & 31, pos, (data[o + 2] >> 5) & 3)
 		e.target = pos
 		e.target_yaw = data[o + 9] / 256.0 * TAU
 		e.hp = data[o + 10] # a fraction of 255 on clients
 		e.pct = data[o + 11]
 		e.fusing = data[o + 2] > 127
+		e.set_status(data[o + 12])
 		e.seen = now
 
 
@@ -682,12 +1056,11 @@ func player_state(pos: Vector3, yaw: float, pitch: float, tool: int, alive: bool
 
 
 @rpc("any_peer", "call_local", "reliable")
-func throw_disc(from: Vector3, vel: Vector3) -> void:
+func throw_shot(weapon: int, from: Vector3, vel: Vector3, booming: bool) -> void:
 	if started:
-		Sfx.at("disc", from)
-		var d := Disc.new()
+		var d := Shot.new()
 		add_child(d)
-		d.setup(from, vel, _sender() == multiplayer.get_unique_id())
+		d.setup(weapon, from, vel, _sender() == multiplayer.get_unique_id(), booming)
 
 
 @rpc("any_peer", "call_local", "unreliable")
@@ -698,17 +1071,22 @@ func shot_fx(sound: String, at: Vector3) -> void:
 
 @rpc("any_peer", "call_local", "unreliable")
 func tracer(from: Vector3, to: Vector3) -> void:
-	if not started or from.distance_to(to) < .1:
+	if started:
+		_line(from, to, Color("ffe88a"), .03, .05)
+
+
+func _line(from: Vector3, to: Vector3, color: Color, width: float, secs: float) -> void:
+	if from.distance_to(to) < .1:
 		return
 	var m := MeshInstance3D.new()
 	var b := BoxMesh.new()
-	b.size = Vector3(.03, .03, from.distance_to(to))
-	b.material = _glow(Color("ffe88a"))
+	b.size = Vector3(width, width, from.distance_to(to))
+	b.material = _glow(color)
 	m.mesh = b
 	add_child(m)
 	var up := Vector3.RIGHT if absf((to - from).normalized().y) > .98 else Vector3.UP
 	m.look_at_from_position((from + to) * .5, to, up)
-	get_tree().create_timer(.05).timeout.connect(m.queue_free)
+	get_tree().create_timer(secs).timeout.connect(m.queue_free)
 
 
 # --- Simulation (host) -----------------------------------------------------
@@ -719,11 +1097,16 @@ func _physics_process(dt: float) -> void:
 	var t := Time.get_ticks_usec()
 	if _bench:
 		if enemies.size() < HORDE and world.flow_ms > 0:
-			_spawn(randi_range(0, 3))
+			_spawn(int(Array(_args.get("kinds", "0,0,0,1,2,3,5,7,10,14,17").split(",")).pick_random()))
 	elif not over:
 		_run_waves(dt)
 		_run_signal(dt)
 	power.simulate(dt, self)
+	for i in range(_lobbed.size() - 1, -1, -1):
+		_lobbed[i][0] -= dt
+		if _lobbed[i][0] <= 0:
+			explode(_lobbed[i][1], 2.6, _lobbed[i][2])
+			_lobbed.remove_at(i)
 	if Engine.get_physics_frames() % 60 == 0:
 		_set_goals()
 	scanners = 0
@@ -749,16 +1132,18 @@ func _physics_process(dt: float) -> void:
 	if _sync_t <= 0 and not multiplayer.get_peers().is_empty():
 		_sync_t = SYNC
 		sync_state.rpc({phase = phase, wave = wave, timer = timer, left = remaining, loud = signal_level, scan = scan, burn = burn,
-			burning = burning, over = over, won = won, doom = doom, stash = stash, supply = power.supply, demand = power.demand, stored = power.stored, machines = power.pack()})
+			burning = burning, over = over, won = won, doom = doom, known = known, hint = hint, mod = mod, stash = stash, supply = power.supply, demand = power.demand, stored = power.stored, machines = power.pack()})
 
 
 func _run_waves(dt: float) -> void:
 	var before := tier()
-	doom = minf(100, doom + dt * 100.0 / (RUN_MINUTES * 60) * (1.0 + signal_level * .009))
+	doom = minf(100, doom + dt * 100.0 / (RUN_MINUTES * 60) * (1.0 + signal_level * .009) * (1.25 if mod == Foes.M_GOLD else 1.0))
 	if tier() > before:
+		_record("tier", tier())
 		announce.rpc("THE AI REACHED: %s\nSlop is now tougher." % TIERS[tier()], "alarm")
 	if phase == PREP:
 		timer -= dt
+		_forecast()
 		if timer <= 0:
 			_start_wave()
 		return
@@ -766,49 +1151,79 @@ func _run_waves(dt: float) -> void:
 	_spawn_t -= dt
 	if _spawn_left > 0 and _spawn_t <= 0 and enemies.size() < HORDE:
 		_spawn_t = .3
-		_spawn_left -= 1
 		_spawn(_pick_kind())
 	remaining = _spawn_left + enemies.size()
 	if boss:
 		if _spawn_left == 0:
-			_spawn_left = 6 # the final wave never lets up
+			_budget = 9 # the final wave never lets up
+			_spawn_left = 9
+			theme = randi_range(0, Foes.THEMES.size() - 1)
 			_spawn_t = 9
 		return
 	if remaining == 0 or (_spawn_left == 0 and _wave_t > 180):
 		phase = PREP
 		timer = lerpf(80, 45, signal_level / 100.0) # louder forts get less rest
 		_scatter(false)
-		var next: Array = [Enemy.CLIMBER, Enemy.BOMBER, Enemy.FLYER]
-		var tease: String = "\nScouts report " + Enemy.NAMES[next[wave - 1]] + " next." if wave <= 3 else ""
-		announce.rpc("Wave %d survived. Fresh supplies are out there.%s" % [wave, tease], "done")
+		_record("wave", wave)
+		_pick_theme()
+		announce.rpc("Wave %d survived. Fresh supplies are out there." % wave, "done")
 
 
 func _start_wave() -> void:
 	wave += 1
 	phase = WAVE
 	_wave_t = 0
-	_spawn_dir = randf() * TAU
-	_spawn_left = int((8 + wave * 6 + signal_level * .45) * (.7 + .3 * players.size()))
+	_budget = (8 + wave * 6 + signal_level * .45) * (.7 + .3 * players.size()) * (1.5 if mod == Foes.M_SWARM else 1.0)
+	_spawn_left = int(_budget)
 	remaining = _spawn_left
 	if doom >= 100:
-		_spawn(Enemy.BOSS)
+		_spawn(Foes.BOSS)
 		announce.rpc("SINGULARITY. THE HYPERSCALER HAS COME FOR THE BOX.", "alarm")
 		return
-	var compass := ["EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST", "NORTH", "NORTH-EAST"]
-	announce.rpc("WAVE %d: SLOP FROM THE %s" % [wave, compass[int(round(_spawn_dir / TAU * 8)) % 8]], "alarm")
+	announce.rpc("WAVE %d: %s\n%s, from the %s" % [wave, Foes.THEMES[theme].name, Foes.THEMES[theme].counter, _compass()], "alarm")
 
 
-## One new behaviour per wave. High Signal skews toward the nastier ones.
+func _compass() -> String:
+	return ["EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST", "NORTH", "NORTH-EAST"][int(round(_spawn_dir / TAU * 8)) % 8]
+
+
+## Themes are dealt from a shuffled deck, so waves vary but never repeat back to back.
+func _pick_theme() -> void:
+	_spawn_dir = randf() * TAU
+	if wave == 0:
+		theme = 0
+		return
+	var fits := func(i: int) -> bool: return Foes.THEMES[i].from <= wave + 1 and i != theme
+	var ready := _deck.filter(fits)
+	if ready.is_empty():
+		_deck = range(1, Foes.THEMES.size())
+		ready = _deck.filter(fits)
+	theme = ready.pick_random()
+	_deck.erase(theme)
+
+
+## Everyone gets a short warning. A Ham Radio knows straight away.
+func _forecast() -> void:
+	hint = ""
+	if timer < 25 or not power.active(World.RADIO).is_empty():
+		var t: Dictionary = Foes.THEMES[theme]
+		hint = "NEXT: THE HYPERSCALER" if doom >= 100 else "NEXT: %s from the %s\nBring: %s" % [t.name, _compass(), t.counter]
+
+
+## Two thirds of a wave follows its theme. Big enemies use up more of the budget.
 func _pick_kind() -> int:
-	var nasty := .25 + signal_level * .004
-	if randf() > nasty or wave < 2:
-		return Enemy.WALKER
-	var pool: Array = [Enemy.CLIMBER, Enemy.BOMBER, Enemy.FLYER].slice(0, wave - 1)
-	return pool.pick_random()
+	var k: int = Foes.WALKER
+	if randf() < .65 + signal_level * .002:
+		k = Foes.THEMES[theme].mix.pick_random()
+	if Foes.LIST[k].cost > _budget + 2:
+		k = Foes.WALKER
+	_budget -= Foes.LIST[k].cost
+	_spawn_left = maxi(0, int(_budget))
+	return k
 
 
 func _run_signal(dt: float) -> void:
-	var want := minf(100, wave * 4.0 + power.running * 18.0 + power.demand * .5)
+	var want := minf(100, maxf(0, wave * 4.0 + power.loudness() + power.demand * .4 - team_perk("quiet")))
 	signal_level = move_toward(signal_level, want, dt * (2.0 if want > signal_level else 3.0))
 
 
@@ -833,8 +1248,10 @@ func _set_goals() -> void:
 	var c := Vector3i((box_pos + Vector3.UP * .5).floor())
 	var goals := {World.idx(c.x, c.y, c.z): 0}
 	if power:
-		for i: int in power.generators():
+		for i: int in power.active(World.GEN) + power.active(World.REACTOR):
 			goals[i] = 40
+		for i: int in power.active(World.DECOY):
+			goals[i] = 0
 	world.set_goals(goals)
 
 
@@ -843,7 +1260,7 @@ func _spawn(k: int) -> void:
 	var x := clampi(int(World.SX * .5 + cos(a) * 60), 2, World.SX - 3)
 	var z := clampi(int(World.SZ * .5 + sin(a) * 60), 2, World.SZ - 3)
 	var elite := 0
-	if k != Enemy.BOSS and randf() < tier() * .07:
+	if k != Foes.BOSS and randf() < tier() * .07:
 		elite = randi_range(1, 3)
 	_make_enemy(_take_id(), k, Vector3(x + .5, world.top_y(x, z) + .1, z + .5), elite, tier())
 
@@ -863,14 +1280,14 @@ func _make_enemy(id: int, kind: int, pos: Vector3, elite := 0, level := 0) -> En
 	add_child(e)
 	e.setup(id, kind, pos, elite, level)
 	enemies[id] = e
-	if kind == Enemy.BOSS:
+	if kind == Foes.BOSS:
 		if hosting:
 			e.max_hp = int(e.max_hp * (.6 + .4 * players.size()))
 			e.hp = e.max_hp
 		boss = e
 		hud.tips.alert("boss")
 	elif not _bench:
-		hud.tips.alert("elite%d" % elite if elite else "kind%d" % kind)
+		hud.tips.alert("elite%d" % elite if elite else "foe%d" % kind)
 	return e
 
 
@@ -906,14 +1323,20 @@ func damage_block(c: Vector3i, dmg: int, by := -1) -> void:
 	var b := world.block(c)
 	if b == World.AIR or b == World.BEDROCK:
 		return
+	if b < World.BEDROCK: # slop digs with the same brush you do
+		carve_fx.rpc(Vector3(c) + Vector3.ONE * .5, 1.2, dmg * 3.0)
+		return
 	var i := World.idx(c.x, c.y, c.z)
-	var left: int = _damage.get(i, World.HP[b]) - dmg
+	var left: int = _damage.get(i, World.hp_of[b]) - dmg
 	if left > 0:
 		_damage[i] = left
 		return
 	_damage.erase(i)
 	if by >= 0:
 		broken[by] += 1
+		if b == World.REACTOR:
+			explode.call_deferred(Vector3(c) + Vector3.ONE * .5, 7.0, 700)
+			announce.rpc("REACTOR MELTDOWN", "alarm")
 	put_block.rpc(i, World.AIR)
 
 
@@ -921,18 +1344,19 @@ func _send_snapshot() -> void:
 	if multiplayer.get_peers().is_empty() or enemies.is_empty(): # Godot drops empty byte arrays
 		return
 	var data := PackedByteArray()
-	data.resize(enemies.size() * 12)
+	data.resize(enemies.size() * 13)
 	var o := 0
 	for e: Enemy in enemies.values():
 		data.encode_u16(o, e.id)
-		data[o + 2] = e.kind + (e.elite << 3) + (128 if e.fusing else 0)
+		data[o + 2] = e.kind + (e.elite << 5) + (128 if e.fusing else 0)
 		data.encode_u16(o + 3, int(e.position.x * 512))
 		data.encode_u16(o + 5, clampi(int(e.position.y * 512), 0, 65535))
 		data.encode_u16(o + 7, int(e.position.z * 512))
 		data[o + 9] = int(fposmod(e.rotation.y, TAU) / TAU * 256) & 255
 		data[o + 10] = clampi(ceili(e.hp * 255.0 / e.max_hp), 0, 255)
 		data[o + 11] = mini(e.pct, 255)
-		o += 12
+		data[o + 12] = e.status()
+		o += 13
 	_bytes += data.size()
 	snapshot.rpc(data)
 
@@ -940,6 +1364,8 @@ func _send_snapshot() -> void:
 func enemy_on_ray(from: Vector3, dir: Vector3, reach: float) -> Enemy:
 	var best: Enemy = null
 	for e: Enemy in enemies.values():
+		if e.hidden():
+			continue
 		var hit: Variant = e.aabb().intersects_ray(from, dir)
 		if hit != null and from.distance_to(hit) < reach:
 			reach = from.distance_to(hit)
@@ -990,7 +1416,7 @@ func _restart() -> void:
 	welcome.rpc(world.pack(), box_pos)
 	for id in multiplayer.get_peers():
 		for p: int in props:
-			put_prop.rpc_id(id, p, props[p].kind, props[p].node.position)
+			put_prop.rpc_id(id, p, props[p].kind, props[p].node.position, props[p].item)
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1057,7 +1483,7 @@ func _bench_step(dt: float) -> void:
 		if dt > .03:
 			print("BENCH hitch %.0fms at t=%.1f, flow=%s, dirty=%d" % [dt * 1000, _bench_t, world._flow_task >= 0, world._dirty.size()])
 	if hosting and fmod(_bench_t, 2.0) < dt and _args.has("kill") and not enemies.is_empty():
-		req_hit.rpc_id(1, enemies.keys()[0], 100, Vector3.ZERO, 0) # light, steady churn
+		req_hit.rpc_id(1, enemies.keys()[0], 100, Vector3.ZERO, 0, 0, 0) # light, steady churn
 	if _bench_t < float(_args.get("secs", "20")):
 		return
 	_bench = false
@@ -1066,16 +1492,16 @@ func _bench_step(dt: float) -> void:
 	var total := 0.0
 	for f in _frames:
 		total += f
-	print("BENCH role=%s players=%d enemies=%d frame_avg=%.2fms p99=%.2fms worst=%.2fms path=%.0fms chunk=%.1fms net=%.1fKB/s scan=%.0f kills=%d broken(walk,climb,fly,bomb)=%s" % [
+	print("BENCH role=%s players=%d enemies=%d frame_avg=%.2fms p99=%.2fms worst=%.2fms path=%.0fms chunk=%.1fms net=%.1fKB/s scan=%.0f kills=%d broken(by kind)=%s" % [
 		"host" if hosting else "client", players.size(), enemies.size(), total / _frames.size(),
 		_frames[int(_frames.size() * .99)], _frames[-1], world.flow_ms, world.mesh_ms, _kbps, scan, kills, broken])
 	if not _sims.is_empty():
 		print("BENCH sim median=%.2fms p99=%.2fms" % [_sims[int(_sims.size() * .5)], _sims[int(_sims.size() * .99)]])
-	var near := [0, 0, 0, 0, 0]
+	var near := broken.map(func(_n: int) -> int: return 0)
 	for e: Enemy in enemies.values():
 		if e.position.distance_to(box_pos) < 5:
 			near[e.kind] += 1
-	print("BENCH inside fort (walk,climb,fly,bomb)=%s vox_hash=%d" % [near, hash(world.vox + world.den)])
+	print("BENCH inside fort (by kind)=%s vox_hash=%d" % [near, hash(world.vox + world.den)])
 	if _args.has("shot"):
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(_args.shot)

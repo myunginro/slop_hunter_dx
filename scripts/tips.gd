@@ -9,13 +9,15 @@ const FILE := "user://tips.cfg"
 var _lessons: Array = [
 	["move", "GETTING AROUND", "WASD to move, Shift to sprint, Space twice to double jump.", func(g: Game, me: Player) -> bool: return me.position.distance_to(g.box_pos) > 9],
 	["forage", "FORAGE", "Grab glowing supplies with E. Chop trees with the pickaxe for wood. Close supplies run out, so go farther each time.", func(g: Game, _me: Player) -> bool: return g.taken > 0],
-	["wall", "BUILD WALLS", "Q opens build mode. Pick with 1-6 or the wheel, click to place. Protect the Box: lose it and the run ends.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK) or g.built.has(World.BRICK)],
+	["wall", "BUILD WALLS", "Q opens build mode. Pick with 1-9 or the wheel, click to place. Protect the Box: lose it and the run ends.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK) or g.built.has(World.BRICK)],
+	["dig", "DIG IN", "Hit the ground with the pickaxe to carve trenches and tunnels. Slop falls in and has to climb out. Aim for the glowing spot for double speed. Look for circuit boards, tar and gold underground.", func(g: Game, _me: Player) -> bool: return g.stash.dirt >= 6],
 	["gen", "MAKE POWER", "Place a Gas Generator, then press E on it to pour in fuel. It gives 20 power.", func(g: Game, _me: Player) -> bool: return g.power.supply > 0],
 	["use", "USE POWER", "Machines within 9 m wire themselves together. Add a Sentry (6 power) or a Work Light (2).", func(g: Game, _me: Player) -> bool: return g.power.demand > 0],
 	["signal", "SIGNAL (pink bar)", "Generators are loud. High Signal means bigger waves, nastier slop, shorter breaks and a faster Singularity. Press E on a generator to go quiet."],
 	["doom", "THE SINGULARITY (top bar)", "The AI improves itself all run long. Each stage makes slop tougher. When it fills, the final boss comes. Beat it to win."],
 	["port", "THE PORT ONE", "Press 2. Hits raise a slop's %, and higher % means it flies farther. Every third hit is a smash. Knock them into walls!", func(g: Game, _me: Player) -> bool: return g.enemies.values().any(func(e: Enemy) -> bool: return e.pct > 25)],
-	["stats", "COMPARE WEAPONS", "Hold Tab to see stats for everything you own. Crates in the ruins hold new weapons."],
+	["stats", "COMPARE WEAPONS", "Hold Tab to see your weapons, gear and stats. In build mode it lists every blueprint you know."],
+	["loot", "LOOT", "Crates hold weapons, gear, gadgets (F), knick-knacks that stack forever, and blueprints for new things to build. Color shows rarity."],
 	["battery", "SPARE POWER", "Car Batteries soak up extra power and keep the lights on when a generator runs dry. They are silent."],
 ]
 var _alerts := {
@@ -26,9 +28,6 @@ var _alerts := {
 	"elite1": ["FINE-TUNED SLOP", "Gold and huge: more than twice the health. Raise its % and launch it."],
 	"elite2": ["OVERCLOCKED SLOP", "Red and much faster. Slow it down with walls."],
 	"elite3": ["OPEN-SOURCED SLOP", "Green: it releases two copies when it dies. Use splash or discs."],
-	"kind1": ["LADDER CLIMBERS", "They go straight over walls. Sentries inside your fort will catch them."],
-	"kind2": ["DELIVERY CHERUBS", "They fly. Shoot them down or build a roof."],
-	"kind3": ["BURN-RATE STARTUPS", "These unicorns explode against walls. Shoot them early, or knock them back into the crowd."],
 	"boss": ["THE HYPERSCALER", "It crushes straight through everything. Shoot it with all you have before it reaches the Box."],
 }
 var _seen := {}
@@ -79,6 +78,9 @@ func toggle() -> void:
 
 
 func alert(id: String) -> void:
+	if id.begins_with("foe") and not _alerts.has(id):
+		var f: Dictionary = Foes.LIST[int(id.trim_prefix("foe"))]
+		_alerts[id] = [f.name, f.tip]
 	if not _off and not _seen.has(id) and _alerts.has(id) and not (_alert and _now != ""):
 		_alert = true
 		_show(id, _alerts[id][0], _alerts[id][1])

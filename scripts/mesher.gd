@@ -8,7 +8,7 @@ const LAYER := World.LAYER
 const CHUNK := World.CHUNK
 
 
-## out receives: [terrain, plywood, brick, concrete] surface arrays, grass positions, milliseconds.
+## out receives: [terrain, plywood, brick, plating, firewall, concrete] surface arrays, grass positions, milliseconds.
 static func run(k: Vector2i, v: PackedByteArray, d: PackedByteArray, out: Array) -> void:
 	var t := Time.get_ticks_usec()
 	var tufts := PackedVector3Array()
@@ -70,12 +70,16 @@ static func _terrain(k: Vector2i, v: PackedByteArray, d: PackedByteArray, tufts:
 				# Colour carries material weights: r = rock, g = bare dirt.
 				var rock := 0.0
 				var dirt := 0.0
+				var junk := 0.0
+				var tar := 0.0
 				for j in 8:
 					if c[j] >= 128:
 						var b := v[i + off[j]]
 						rock += float(b == World.STONE or b == World.BEDROCK)
 						dirt += float(b == World.DIRT)
-				cols.append(Color(rock / solid, dirt / solid, 0))
+						junk += float(b == World.JUNK or b == World.RELIC) # both at once = relic
+						tar += float(b == World.TAR or b == World.RELIC)
+				cols.append(Color(rock / solid, dirt / solid, junk / solid, tar / solid))
 	for y in range(1, SY - 1):
 		for z in range(maxi(z0, 1), mini(z0 + CHUNK, SZ - 1)):
 			var i := maxi(x0, 1) + z * SX + y * LAYER - 1
@@ -114,9 +118,9 @@ static func _terrain(k: Vector2i, v: PackedByteArray, d: PackedByteArray, tufts:
 
 
 static func _built(k: Vector2i, v: PackedByteArray) -> Array:
-	var verts: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
-	var norms: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
-	var ids: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	var verts: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	var norms: Array[PackedVector3Array] = [PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array(), PackedVector3Array()]
+	var ids: Array[PackedInt32Array] = [PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	var dirs: Array[Vector3] = [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD]
 	for y in range(1, SY - 1):
 		for z in range(k.y * CHUNK, (k.y + 1) * CHUNK):
@@ -151,7 +155,7 @@ static func _built(k: Vector2i, v: PackedByteArray) -> Array:
 						norms[s].append(n)
 					ids[s].append_array([base, base + 1, base + 2, base, base + 2, base + 3])
 	var out := []
-	for s in 3:
+	for s in 5:
 		out.append(_pack(verts[s], norms[s], ids[s], PackedColorArray()))
 	return out
 

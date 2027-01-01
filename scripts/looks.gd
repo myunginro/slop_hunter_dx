@@ -99,6 +99,27 @@ static func concrete() -> StandardMaterial3D:
 		return [c, .2 if seam or hole else .5 + g * .5], 3.0)
 
 
+static func plating() -> StandardMaterial3D:
+	return _painted(func(x: int, y: int, g: float) -> Array:
+		@warning_ignore("integer_division")
+		var tone: Color = [Color("5f6f7a"), Color("7a4a3a"), Color("8a8262"), Color("4f5a4a")][(x / 64 + (y / 64) * 2) % 4]
+		var seam := x % 64 < 2 or y % 64 < 2
+		var bolt := Vector2(x % 64 - 7, y % 64 - 7).length() < 2.5 or Vector2(x % 64 - 57, y % 64 - 57).length() < 2.5
+		var c := tone * (.6 + g * .7)
+		if g > .6:
+			c = c.lerp(Color("6b3f22"), .6) # rust
+		return [c.darkened(.5) if seam else (c.lightened(.25) if bolt else c), .1 if seam else (1.0 if bolt else .6)], 3.0)
+
+
+static func firewall() -> StandardMaterial3D:
+	return _painted(func(x: int, y: int, g: float) -> Array:
+		@warning_ignore("integer_division")
+		var row := y / 16
+		var mortar := y % 16 < 2 or (x + (row % 2) * 16) % 32 < 2
+		var c := Color("3a2a2a") * (.7 + g * .6)
+		return [Color("ff7a2a") * (.6 + g * .6) if mortar else c, .2 if mortar else .7], 4.0)
+
+
 static func _card(verts: PackedVector3Array, uvs: PackedVector2Array, norms: PackedVector3Array, xf: Transform3D, w: float, h: float, up_normal: Variant) -> void:
 	var c := [Vector3(-w, h, 0), Vector3(w, h, 0), Vector3(w, 0, 0), Vector3(-w, 0, 0)]
 	var u := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]

@@ -8,10 +8,11 @@ const GEN_OUTPUT := 20.0
 const TANK := 100.0 # generator fuel units; one stash fuel is 5
 const BURN := .8 # units a second
 const BATTERY_CAP := 300.0
-const USE := {World.LIGHT: 2.0, World.SENTRY: 6.0}
-const SENTRY_RANGE := 20.0
+const PEDAL := 12.0
+const REACTOR_OUTPUT := 90.0
+const SOLAR_OUTPUT := 7.0
 
-## cell index -> {kind, node, on, want, fill, head, lamp, cool}
+## cell index -> {kind, info, node, on, want, fill, head, lamp, cool}. Includes traps and ladders.
 var machines := {}
 var supply := 0.0
 var demand := 0.0
@@ -30,28 +31,49 @@ func centre(i: int) -> Vector3:
 
 
 func add(i: int, kind: int) -> void:
+	var info := Builds.of(kind)
 	var node := MeshInstance3D.new()
 	node.mesh = Models.machine(kind)
 	node.position = Vector3(World.cell_of(i)) + Vector3(.5, 0, .5)
+	var below := i - World.LAYER
+	var g := Game.inst
+	if below >= 0 and g.world.vox[below] <= World.BEDROCK: # settle onto sloped ground
+		var spot := node.position
+		node.position.y = clampf(g.world.ground(spot.x, spot.z), spot.y - .5, spot.y + .4)
+	if kind == World.LADDER or kind == World.GATE:
+		node.rotation.y = _face_wall(i, kind)
 	add_child(node)
-	var m := {kind = kind, node = node, on = false, want = false, fill = 0.0, head = null, lamp = null, cool = 0.0}
+	var m := {kind = kind, info = info, node = node, on = info.use == 0 and kind != World.GEN, want = kind == World.REACTOR, fill = 0.0, head = null, lamp = null, cool = 0.0, home = node.position.y}
 	if kind == World.SENTRY:
 		var head := MeshInstance3D.new()
 		head.mesh = Models.sentry_head()
 		head.position.y = .85
 		node.add_child(head)
 		m.head = head
-	elif kind == World.LIGHT:
+	if kind == World.LIGHT or info.glow != null:
 		var lamp := OmniLight3D.new()
-		lamp.light_color = Color("ffd89a")
-		lamp.light_energy = 3.0
-		lamp.omni_range = 15
-		lamp.position.y = 1.5
+		lamp.light_color = Color("ffd89a") if kind == World.LIGHT else info.glow
+		lamp.light_energy = 3.0 if kind == World.LIGHT else 1.2
+		lamp.omni_range = 15 if kind == World.LIGHT else 6
+		lamp.position.y = 1.5 if kind == World.LIGHT else .9
 		lamp.visible = false
 		node.add_child(lamp)
 		m.lamp = lamp
+	if kind == World.BOMB:
+		m.cool = 3.0
 	machines[i] = m
 	_stale = true
+
+
+## Ladders and gates turn to match the wall they are part of.
+func _face_wall(i: int, kind: int) -> float:
+	var c := World.cell_of(i)
+	var w := Game.inst.world
+	for side: Array in [[Vector3i(0, 0, -1), 0.0], [Vector3i(0, 0, 1), PI], [Vector3i(1, 0, 0), -PI / 2], [Vector3i(-1, 0, 0), PI / 2]]:
+		var b := w.block(c + side[0])
+		if b > World.TRUNK and b <= World.RUIN or (b != World.AIR and b <= World.BEDROCK and kind == World.LADDER):
+			return side[1] + (PI / 2 if kind == World.GATE else 0.0)
+	return 0.0
 
 
 func remove(i: int) -> void:
@@ -61,15 +83,41 @@ func remove(i: int) -> void:
 		_stale = true
 
 
-func generators() -> Array:
-	return machines.keys().filter(func(i: int) -> bool: return machines[i].kind == World.GEN and machines[i].on)
+func active(kind: int) -> Array:
+	return machines.keys().filter(func(i: int) -> bool: return machines[i].kind == kind and machines[i].on)
+
+
+## Host: how much running machines add to Signal.
+func loudness() -> float:
+	var n := 0.0
+	for m: Dictionary in machines.values():
+		if m.on:
+			n += m.info.loud
+			if m.kind == World.JAMMER:
+				n -= 22
+	return n
+
+
+func near(kind: int, pos: Vector3, reach: float) -> bool:
+	for i: int in machines:
+		if machines[i].kind == kind and machines[i].on and centre(i).distance_to(pos) < reach:
+			return true
+	return false
 
 
 ## Host: E on a generator. Returns how much stash fuel was used.
 func use(i: int, fuel: int) -> int:
-	if not machines.has(i) or machines[i].kind != World.GEN:
+	if not machines.has(i):
 		return 0
 	var m: Dictionary = machines[i]
+	if m.kind == World.BIKE:
+		m.cool = .6
+		return 0
+	if m.kind == World.REACTOR:
+		m.want = not m.want
+		return 0
+	if m.kind != World.GEN:
+		return 0
 	if m.on and m.fill > TANK * .2: # running fine: E means "go quiet"
 		m.want = false
 		return 0
@@ -84,7 +132,8 @@ func use(i: int, fuel: int) -> int:
 func pack() -> Dictionary:
 	var d := {}
 	for i: int in machines:
-		d[i] = [machines[i].on, roundi(machines[i].fill)]
+		if machines[i].info.use > 0 or machines[i].kind >= World.GEN: # traps have no state worth sending
+			d[i] = [machines[i].on, roundi(machines[i].fill)]
 	return d
 
 
@@ -108,7 +157,7 @@ func _process(dt: float) -> void:
 		if m.lamp:
 			m.lamp.visible = m.on
 		if m.kind == World.GEN and m.on:
-			m.node.position.y = World.cell_of(i).y + randf() * .025
+			m.node.position.y = m.home + randf() * .025
 			if beat:
 				Sfx.at("chug", centre(i))
 
@@ -117,7 +166,8 @@ func _process(dt: float) -> void:
 func _link() -> void:
 	_groups.clear()
 	var lines := PackedVector3Array()
-	var left := machines.keys()
+	var left := machines.keys().filter(func(i: int) -> bool:
+		return machines[i].kind >= World.GEN and machines[i].kind != World.DECOY or machines[i].info.use > 0)
 	while not left.is_empty():
 		var group: Array = [left.pop_back()]
 		var k := 0
@@ -146,34 +196,159 @@ func _link() -> void:
 func simulate(dt: float, g: Game) -> void:
 	_tick += dt
 	if _tick >= .25:
-		_balance(_tick)
+		_balance(_tick, g)
 		_tick = 0.0
-	for i: int in machines:
+	var boost := 1.5 if not active(World.GPU).is_empty() else 1.0
+	for i: int in machines.keys():
+		if not machines.has(i): # something we just did destroyed it
+			continue
 		var m: Dictionary = machines[i]
-		if m.kind != World.SENTRY or not m.on:
+		if m.kind < World.GEN and m.kind != World.BOMB and m.cool <= 0:
 			continue
 		m.cool -= dt
-		if m.cool > 0:
+		if m.cool > 0 or not m.on:
 			continue
-		m.cool = .3
-		var from := centre(i) + Vector3.UP * .45
-		var best: Enemy = null
-		var reach := SENTRY_RANGE
-		for e: Enemy in g.enemies.values():
-			var d := from.distance_to(e.position)
-			if d < reach:
-				var aim := e.position + Vector3.UP * .8
-				# Start past our own cell so the sentry does not block itself.
-				var dir := (aim - from).normalized()
-				if g.world.raycast(from + dir * .9, dir, from.distance_to(aim) - 1.2).is_empty():
-					reach = d
+		_act(i, m, g, boost)
+
+
+func _nearest(g: Game, from: Vector3, reach: float, sight: bool, least := 0.0) -> Enemy:
+	var best: Enemy = null
+	for e: Enemy in g.enemies.values():
+		var d := from.distance_to(e.position)
+		if d >= reach or d < least or e.hidden() or e.hp <= 0:
+			continue
+		var aim := e.chest()
+		var dir := (aim - from).normalized()
+		# Start past our own cell so the turret does not block itself.
+		if not sight or g.world.raycast(from + dir * .9, dir, from.distance_to(aim) - 1.2).is_empty():
+			reach = d
+			best = e
+	return best
+
+
+func _around(g: Game, from: Vector3, reach: float) -> Array:
+	return g.enemies.values().filter(func(e: Enemy) -> bool: return e.hp > 0 and not e.hidden() and e.position.distance_to(from) < reach)
+
+
+func _act(i: int, m: Dictionary, g: Game, boost: float) -> void:
+	var from := centre(i) + Vector3.UP * .45
+	match m.kind:
+		World.SENTRY:
+			m.cool = .3
+			var e := _nearest(g, from, 20, true)
+			if e:
+				g.machine_fx.rpc(i, e.chest(), 0)
+				g.hurt_enemy(e, int(15 * boost))
+		World.TENNIS:
+			m.cool = .8
+			var e := _nearest(g, from, 18, true)
+			if e:
+				g.machine_fx.rpc(i, e.chest(), 1)
+				e.pct = mini(250, e.pct + 8)
+				e.knock((e.position - from).normalized() * 9 + Vector3.UP * 4)
+				g.hurt_enemy(e, int(6 * boost))
+		World.GLOBE:
+			m.cool = 1.0
+			var e := _nearest(g, from, 11, true)
+			if e:
+				g.zap(from, e, 5, int(17 * boost))
+		World.CRT:
+			m.cool = 4.0
+			var e := _nearest(g, from, 32, false, 5)
+			if e:
+				g.machine_fx.rpc(i, e.chest(), 2)
+				g.blast(e.position + Vector3.UP * .3, 3.6, int(75 * boost))
+		World.FLAMER:
+			m.cool = .25
+			var e := _nearest(g, from, 6.5, true)
+			if e and g.stash.fuel > 0:
+				m.fill -= 1
+				if m.fill <= 0:
+					m.fill = 14
+					g.stash.fuel -= 1
+				g.machine_fx.rpc(i, e.chest(), 3)
+				for o: Enemy in _around(g, e.position, 2.2):
+					o.burn = 3.0
+					g.hurt_enemy(o, int(4 * boost))
+		World.SPRINKLER:
+			m.cool = .8
+			for e: Enemy in _around(g, from, 7):
+				e.slow = 1.2
+			if g.burning and from.distance_to(g.box_pos) < 7:
+				g.burn -= 5
+		World.LASER:
+			m.cool = 2.4
+			var best: Enemy = null
+			for e: Enemy in _around(g, from, 45): # biggest target first
+				if (best == null or e.hp > best.hp) and _nearest(g, from, 45, true):
 					best = e
-		if best:
-			g.sentry_shot.rpc(i, best.position + Vector3.UP * .8)
-			g.hurt_enemy(best, 15)
+			if best:
+				g.machine_fx.rpc(i, best.chest(), 4)
+				g.hurt_enemy(best, int(85 * boost))
+		World.MICROWAVE:
+			m.cool = .5
+			for e: Enemy in _around(g, from, 5):
+				g.hurt_enemy(e, int(6 * boost))
+		World.DISCO:
+			m.cool = 3.0
+			var crowd := _around(g, from, 8)
+			for e: Enemy in crowd:
+				e.stun = 1.1
+			if not crowd.is_empty():
+				g.machine_fx.rpc(i, from + Vector3.UP, 5)
+		World.VENDING:
+			m.cool = 1.0
+			for p: Player in g.players.values():
+				if p.position.distance_to(from) < 3.5:
+					g.heal.rpc_id(p.peer, 5)
+		World.PRESS:
+			m.cool = 14.0
+			if g.stash.scrap >= 2 and g.props.values().filter(func(p: Dictionary) -> bool: return p.kind == Items.AMMO and p.node.position.distance_to(from) < 3).size() < 3:
+				g.stash.scrap -= 2
+				var at := from + Vector3(randf_range(-1.4, 1.4), 0, randf_range(-1.4, 1.4))
+				at.y = maxf(g.world.top_y(int(at.x), int(at.z)), 1)
+				g._add_prop(Items.AMMO, at)
+		World.BOMB:
+			g.put_block.rpc(i, World.AIR)
+			g.carve_fx.rpc(from - Vector3.UP * .6, 3.6, 400)
+			g.explode(from, 3.4, 300)
 
 
-func _balance(dt: float) -> void:
+## Host: slop stepped in a floor trap.
+func trap(i: int, e: Enemy, g: Game) -> void:
+	if not machines.has(i):
+		return
+	var m: Dictionary = machines[i]
+	match m.kind:
+		World.GLUE: e.slow = maxf(e.slow, .5)
+		World.MINE:
+			g.put_block.rpc(i, World.AIR)
+			g.blast(centre(i), 3.6, 90)
+		World.BANANA:
+			e.stun = 1.5
+			e.knock(e.vel.normalized() * 6 + Vector3.UP * 4)
+			if randf() < .25:
+				g.put_block.rpc(i, World.AIR)
+		_:
+			if m.cool > 0:
+				return
+			match m.kind:
+				World.SPIKES:
+					m.cool = .3
+					e.slow = maxf(e.slow, .3)
+					g.hurt_enemy(e, 7)
+				World.LAVA:
+					m.cool = .12
+					e.burn = 3.0
+					g.hurt_enemy(e, 9)
+				World.SHOCK:
+					if m.on:
+						m.cool = .5
+						e.stun = maxf(e.stun, .3)
+						g.hurt_enemy(e, 16)
+
+
+func _balance(dt: float, g: Game) -> void:
 	supply = 0
 	demand = 0
 	stored = 0
@@ -197,7 +372,16 @@ func _balance(dt: float) -> void:
 				World.BATTERY:
 					cells.append(m)
 					charge += m.fill
-				_: need += USE[m.kind]
+				World.SOLAR:
+					m.on = g.night < .5
+					made += SOLAR_OUTPUT * (2.0 if g.mod == Foes.M_FUEL else 1.0) if m.on else 0.0
+				World.BIKE:
+					m.on = m.cool > 0
+					made += PEDAL if m.on else 0.0
+				World.REACTOR:
+					m.on = m.want
+					made += REACTOR_OUTPUT if m.on else 0.0
+				_: need += m.info.use
 		var gap := (made - need) * dt
 		var ok := gap >= 0 or charge + gap >= 0
 		for m: Dictionary in cells:
@@ -206,7 +390,7 @@ func _balance(dt: float) -> void:
 				m.fill = clampf(m.fill + gap / cells.size(), 0, BATTERY_CAP)
 			stored += m.fill
 		for i: int in group:
-			if machines.has(i) and USE.has(machines[i].kind):
+			if machines.has(i) and machines[i].info.use > 0:
 				machines[i].on = ok and need > 0
 		supply += made
 		demand += need

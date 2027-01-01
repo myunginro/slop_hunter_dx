@@ -25,6 +25,7 @@ var _scan: ProgressBar
 var _play: Control
 var _toast_t := 0.0
 var _doom: ProgressBar
+var _next: Label
 var _doom_tag: Label
 var _boss: ProgressBar
 var _stats: PanelContainer
@@ -50,6 +51,9 @@ func _init() -> void:
 	_alarm.modulate = Color("ff6a4a")
 	_toast = _label(_play, 20, Control.PRESET_CENTER)
 	_toast.position.y += 90
+	_next = _label(_play, 16, Control.PRESET_CENTER_TOP)
+	_next.position.y = 134
+	_next.modulate = Color("ffcf6a")
 	_signal = _bar(Color("ff4fb0"), 80, "SIGNAL")
 	_scan = _bar(Color("58c8ff"), 98, "BOX SCANNED")
 	_boss = _bar(Color("ff3b30"), 116, "THE HYPERSCALER")
@@ -65,7 +69,7 @@ func _init() -> void:
 	_stats_text = RichTextLabel.new()
 	_stats_text.bbcode_enabled = true
 	_stats_text.fit_content = true
-	_stats_text.custom_minimum_size = Vector2(860, 0)
+	_stats_text.custom_minimum_size = Vector2(1080, 0)
 	_stats_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stats.add_child(_stats_text)
 	_play.add_child(_stats)
@@ -195,31 +199,40 @@ func refresh(g: Game, me: Player, dt: float) -> void:
 	var p := g.power
 	if g.phase == Game.PREP:
 		_wave.text = "Wave %d in %d:%02d" % [g.wave + 1, int(g.timer) / 60.0, int(g.timer) % 60]
+		_next.text = g.hint
 	else:
 		_wave.text = "WAVE %d    %d slop left" % [g.wave, g.remaining]
+		_next.text = ""
 	_signal.value = g.signal_level
 	_scan.value = g.burn if g.burning else g.scan
 	_scan.get_node("Tag").text = "BOX BURNING" if g.burning else "BOX SCANNED"
-	_stash.text = "Wood %d\nStone %d\nScrap %d\nFuel %d\n\nPower %d / %d%s" % [
-		g.stash.wood, g.stash.stone, g.stash.scrap, g.stash.fuel, p.demand, p.supply,
+	_stash.text = "Wood %d\nStone %d\nDirt %d\nScrap %d\nFuel %d\n\nPower %d / %d%s" % [
+		g.stash.wood, g.stash.stone, g.stash.dirt, g.stash.scrap, g.stash.fuel, p.demand, p.supply,
 		"   stored %d" % p.stored if p.stored > 0 else ""]
-	_ammo.text = "HP %d\nAmmo %d" % [maxi(0, me.hp), me.ammo]
+	_ammo.text = "HP %d / %d\nAmmo %d" % [maxi(0, ceili(me.hp)), me.max_hp(), me.ammo]
+	if me.stat("shield") > 0: # the old video player armor
+		var full := me.shield / me.stat("shield")
+		_ammo.text = ("BUFFERING...\n" if full <= 0 else "[%s%s] %d:%02d\n" % ["=".repeat(int(full * 12)), "-".repeat(12 - int(full * 12)), int(me.shield) / 60, int(me.shield) % 60]) + _ammo.text
+	if me.gear.gadget >= 0:
+		_ammo.text = "F  %s%s\n" % [Items.GEAR[me.gear.gadget].name, "  %ds" % ceili(me.gadget_t) if me.gadget_t > 0 else "  READY"] + _ammo.text
 	if not me.building():
 		var w: Dictionary = Items.WEAPONS[me.tool]
-		_ammo.text = "%s\nDPS %d   range %d m\n\n" % [w.name, Items.dps(w), w.reach] + _ammo.text
+		_ammo.text = "%s\n%s\n\n" % [w.name, "APM %d" % me.apm if w.kind == "apm" else "DPS %d   range %d m" % [Items.dps(w), w.reach]] + _ammo.text
+		if w.beat and fposmod(Time.get_ticks_msec() / 1000.0 + .25, .5) > .16 and fposmod(Time.get_ticks_msec() / 1000.0 + .25, .5) < .34:
+			_cross.text = "(+)"
 	_cross.text = "+" if me.alive else "CONTINUE?"
 	var bar := PackedStringArray()
 	var tip := ""
 	if me.building():
-		for i in Items.BUILDS.size():
-			var b: Dictionary = Items.BUILDS[i]
-			bar.append(("[%d %s]" if me.tool == 10 + i else "%d %s") % [i + 1, b.name])
-		var it: Dictionary = Items.BUILDS[me.tool - 10]
+		var at := g.known.find(me.tool - Player.BUILD)
+		for d in range(-2, 3): # a window around the current item
+			var n := wrapi(at + d, 0, g.known.size())
+			bar.append(("[%d %s]" if d == 0 else "%d %s") % [n + 1, Builds.LIST[g.known[n]].name])
+		var it: Dictionary = Builds.LIST[me.tool - Player.BUILD]
 		tip = "%s (%s)" % [it.tip, Items.cost_text(it.cost)]
 	else:
-		for i in Items.WEAPONS.size():
-			if me.owned[i]:
-				bar.append(("[%d %s]" if me.tool == i else "%d %s") % [i + 1, Items.WEAPONS[i].name])
+		for i in me.bag.size():
+			bar.append(("[%d %s]" if me.tool == me.bag[i] else "%d %s") % [i + 1, Items.WEAPONS[me.bag[i]].name])
 		tip = Items.WEAPONS[me.tool].tip
 	var near := g.prompt(me)
 	_hint.text = "%s%s\n%s\nQ %s   E use   Tab stats   G start wave early   H tips" % [
@@ -238,16 +251,56 @@ func _show_stats(me: Player) -> void:
 	_stats.visible = Input.is_physical_key_pressed(KEY_TAB)
 	if not _stats.visible:
 		return
-	var t := "[font_size=22]ARSENAL[/font_size]\n[table=8]"
-	for h: String in ["Weapon", "Damage", "Shots/s", "DPS", "Range", "Ammo", "Adds %", "Special"]:
-		t += "[cell padding=0,4,18,4][color=#ffcf6a]%s[/color][/cell]" % h
-	for i in Items.WEAPONS.size():
-		var w: Dictionary = Items.WEAPONS[i]
-		var row: Array = ["???", "", "", "", "", "", "", "Find it in a ruin crate"]
-		if me.owned[i]:
-			row = [w.name, "%d" % w.dmg if w.hits == 1 else "%d x %d" % [w.dmg, w.hits], "%.1f" % (1.0 / w.rate), "%d" % Items.dps(w),
-				"%d m" % w.reach, "%d" % w.ammo if w.ammo else "free", "+%d%%" % (w.pct * w.hits), w.special]
-		for cell: String in row:
-			t += "[cell padding=0,4,18,4][color=%s]%s[/color][/cell]" % ["#ffffff" if i == me.tool else "#b9b9c0", cell]
-	_stats_text.text = t + "[/table]"
+	var t := _build_table(me) if me.building() else _weapon_table(me) + _gear_list(me)
+	_stats_text.text = t
+	_stats.reset_size()
 	_stats.position = (_play.size - _stats.size) * .5
+
+
+func _cells(row: Array, color: String) -> String:
+	var t := ""
+	for c: String in row:
+		t += "[cell padding=0,3,16,3][color=%s]%s[/color][/cell]" % [color, c]
+	return t
+
+
+func _weapon_table(me: Player) -> String:
+	var t := "[font_size=22]WEAPONS[/font_size]\n[table=8]" + _cells(["Weapon", "Damage", "Shots/s", "DPS", "Range", "Ammo", "Adds %", "Special"], "#ffcf6a")
+	for i in me.bag:
+		var w: Dictionary = Items.WEAPONS[i]
+		var p := me.power(w)
+		t += _cells([w.name, "%d" % (w.dmg * p) if w.hits == 1 else "%d x %d" % [w.dmg * p, w.hits], "%.1f" % (1.0 / w.rate), "%d" % (Items.dps(w) * p),
+			"%d m" % w.reach if w.kind != "shot" else "thrown", "%d" % w.ammo if w.ammo else "free", "+%d%%" % (w.pct * w.hits), w.special],
+			"#ffffff" if i == me.tool else "#" + Items.RARITY_COLOR[w.rarity].to_html(false))
+	return t + "[/table]\n"
+
+
+func _gear_list(me: Player) -> String:
+	var t := "\n[font_size=22]GEAR[/font_size]\n"
+	for slot: String in me.gear:
+		var i: int = me.gear[slot]
+		t += "%s: %s\n" % [slot.capitalize(), "[color=#%s]%s[/color]  %s" % [Items.RARITY_COLOR[Items.GEAR[i].rarity].to_html(false), Items.GEAR[i].name, Items.GEAR[i].tip] if i >= 0 else "[color=#777777]empty[/color]"]
+	if not me.knacks.is_empty():
+		t += "\n[font_size=22]KNICK-KNACKS[/font_size]\n"
+		var all := PackedStringArray()
+		for k: int in me.knacks:
+			all.append("[color=#%s]%s[/color] x%d" % [Items.RARITY_COLOR[Items.KNACKS[k].rarity].to_html(false), Items.KNACKS[k].name, me.knacks[k]])
+		t += ",  ".join(all)
+	return t
+
+
+## Three columns so every blueprint fits. The bottom of the screen explains the selected one.
+func _build_table(me: Player) -> String:
+	var g := Game.inst
+	var t := "[font_size=22]BLUEPRINTS  %d of %d[/font_size]\nCrates and relics teach new ones. Grey means you cannot afford it.\n\n[table=9]" % [g.known.size(), Builds.LIST.size()]
+	var rows := ceili(g.known.size() / 3.0)
+	for r in rows:
+		for col in 3:
+			var n := r + col * rows
+			if n >= g.known.size():
+				t += _cells(["", "", ""], "#ffffff")
+				continue
+			var b: Dictionary = Builds.LIST[g.known[n]]
+			var color := "#ffcf6a" if me.tool == Player.BUILD + g.known[n] else ("#ffffff" if g.affordable(b.cost) else "#77777d")
+			t += _cells([str(n + 1), b.name, Items.cost_text(b.cost)], color)
+	return t + "[/table]"
