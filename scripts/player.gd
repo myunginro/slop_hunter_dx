@@ -5,6 +5,7 @@ extends Node3D
 const HW := .3
 const H := 1.75
 const EYE := 1.6
+const RALLY := {speed = 30.0, melee = 50.0, armor = 50.0}
 const BUILD := 100 # tools from here up are build items
 
 var peer := 1
@@ -23,6 +24,8 @@ var cam: Camera3D
 var frozen := false # tests: ignore input
 var gadget_t := 0.0
 var apm := 0.0
+var seat := -1 # cell index of the Potato Cannon we are manning
+var rally := 0.0 # seconds left of the Vuvuzela's charge
 var weak := Vector3.INF # the glowing weak spot, for digging and demolition
 
 var _target := Vector3.ZERO
@@ -42,6 +45,8 @@ var _pull := Vector3.INF # grappling target
 var _pull_t := 0.0
 var _last := [Items.PICKAXE, BUILD] # last weapon, last build item
 var _use_t := 0.0
+var _e_held := false
+var _shake := 0.0
 var _hurt_t := 0.0
 var _down_t := 0.0 # when S was last tapped, for the Fight Stick
 var _keys: Array = [] # [time, key] of recent presses, for the APM Rig
@@ -99,7 +104,21 @@ func setup(id: int, is_local: bool, pos: Vector3, label: String) -> void:
 # --- Loadout -----------------------------------------------------------------
 
 func stat(key: String) -> float:
-	return _stats.get(key, 0.0)
+	return _stats.get(key, 0.0) + (RALLY.get(key, 0.0) if rally > 0 else 0.0)
+
+
+func shake(n: float) -> void:
+	_shake = maxf(_shake, n)
+
+
+## The weapon in hand, or the last one while building.
+func weapon() -> int:
+	return tool if tool < BUILD else _last[0]
+
+
+## Which weapon a full bag gives up.
+func swap_slot() -> int:
+	return tool if tool in bag and tool != Items.PICKAXE else bag[-1]
 
 
 func max_hp() -> float:
@@ -134,7 +153,7 @@ func take(code: int) -> int:
 			ammo += 15
 			if not i in bag:
 				if bag.size() >= Items.BAG:
-					var swap := bag.find(tool) if tool in bag and tool != Items.PICKAXE else bag.size() - 1
+					var swap := bag.find(swap_slot())
 					dropped = Items.WEAPON * 1000 + bag[swap]
 					bag[swap] = i
 				else:
@@ -172,7 +191,10 @@ func set_tool(t: int) -> void:
 	tool = t
 	_last[1 if building() else 0] = t
 	_held.mesh = Models.tool(t)
-	_held.scale = Vector3.ONE * (.55 if t < BUILD or t < BUILD + 7 else .3)
+	_held.scale = Vector3.ONE * .55
+	if t >= BUILD and _held.mesh: # big machines are held as small models
+		var big := _held.mesh.get_aabb().get_longest_axis_size()
+		_held.scale = Vector3.ONE * (.55 if big < 1.1 else .28 / big)
 
 
 func _slots() -> Array:
@@ -220,6 +242,8 @@ func _unhandled_input(e: InputEvent) -> void:
 			set_tool(_last[0] if building() else _last[1])
 		elif e.physical_keycode == KEY_S:
 			_down_t = .55
+		elif e.physical_keycode == KEY_X:
+			Game.inst.hud.card.leave()
 		elif e.physical_keycode == KEY_F and alive:
 			use_gadget(Game.inst)
 		elif e.physical_keycode == KEY_SPACE and alive:
@@ -268,6 +292,10 @@ func _process(dt: float) -> void:
 	if not Game.inst.started: # the session just ended and we are about to be freed
 		return
 	_kick = maxf(0, _kick - dt * 6)
+	if cam:
+		_shake = maxf(0, _shake - dt * 1.6)
+		cam.h_offset = randf_range(-1, 1) * _shake * .12
+		cam.v_offset = randf_range(-1, 1) * _shake * .12
 	_head.rotation.x = pitch
 	_held.position = Vector3(.28, -.24, -.38 + _kick * .12)
 	if not building() and Items.WEAPONS[tool].kind == "melee": # a full swing
@@ -287,9 +315,11 @@ func _process(dt: float) -> void:
 		if alive and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not g.over:
 			if _cooldown <= 0 and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 				use_tool(g)
-			if _use_t <= 0 and Input.is_physical_key_pressed(KEY_E):
+			var e := Input.is_physical_key_pressed(KEY_E)
+			if e and (_use_t <= 0 or not _e_held):
 				_use_t = .25
-				g.interact(self)
+				g.interact(self, not _e_held)
+			_e_held = e
 	_send -= dt
 	if _send <= 0:
 		_send = .05
@@ -303,6 +333,9 @@ func _upkeep(dt: float, g: Game) -> void:
 	_down_t -= dt
 	_hurt_t -= dt
 	gadget_t -= dt
+	rally -= dt
+	if seat >= 0 and (not alive or not g.power.machines.has(seat) or g.power.centre(seat).distance_to(position) > 3.0):
+		seat = -1
 	apm = lerpf(apm, _keys.size() * 24.0, minf(1, dt * 4))
 	if alive:
 		hp = minf(max_hp(), hp + stat("regen") * dt)
@@ -386,7 +419,9 @@ func power(w: Dictionary) -> float:
 func land_hit(g: Game, e: Enemy, w: Dictionary, dir: Vector3, mult := 1.0, bonus_force := Vector3.ZERO) -> void:
 	var dmg: float = w.dmg * power(w) * mult
 	var fx: int = w.fx
-	if randf() * 100 < stat("crit"):
+	var crit := randf() * 100 < stat("crit")
+	g.hud.hit(crit)
+	if crit:
 		dmg *= 2
 		Sfx.ui("ping", 1.6)
 	if randf() * 100 < stat("ignite"):
@@ -401,9 +436,23 @@ func land_hit(g: Game, e: Enemy, w: Dictionary, dir: Vector3, mult := 1.0, bonus
 		g.req_zap.rpc_id(1, e.id, 20)
 
 
+func _fire_cannon(g: Game, dir: Vector3) -> void:
+	var w: Dictionary = Items.WEAPONS[Items.SHELL]
+	_cooldown = w.rate
+	if g.stash.stone < 1:
+		Sfx.ui("deny")
+		g.toast("Out of stone", "stone")
+		return
+	g.req_shell.rpc_id(1)
+	g.throw_shot.rpc(Items.SHELL, g.power.centre(seat) + Vector3.UP * .5 + dir * 1.0, dir * w.speed, false)
+
+
 func use_tool(g: Game) -> void:
 	var from := cam.global_position
 	var dir := -cam.global_basis.z
+	if seat >= 0:
+		_fire_cannon(g, dir)
+		return
 	if building():
 		_place(g, from, dir)
 		return
@@ -411,7 +460,7 @@ func use_tool(g: Game) -> void:
 	if ammo < w.ammo:
 		_cooldown = .4
 		Sfx.ui("deny")
-		g.toast("Out of ammo. Look for ammo tins, or build an Ammo Press.")
+		g.toast("Out of ammo", "ammo")
 		return
 	_shots += 1
 	if _shots % int(w.ammo_every) == 0 and randf() * 100 >= stat("thrift"):
@@ -480,10 +529,13 @@ func _dig(g: Game, from: Vector3, dir: Vector3, w: Dictionary) -> void:
 	else:
 		_combo = 0
 	Sfx.ui("dig")
+	if bonus > 1:
+		g.burst(at, Color("ffef9a"), 8, 5.0)
 	if hit.ground:
 		g.req_carve.rpc_id(1, at - hit.normal * .25, bonus)
 	else:
 		var c: Vector3i = hit.cell
+		g.burst(at, Looks.dust(g.world.block(c)), 5, 3.0)
 		g.req_dig.rpc_id(1, World.idx(c.x, c.y, c.z), bonus)
 	var side: Vector3 = hit.normal.cross(Vector3.UP if absf(hit.normal.y) < .9 else Vector3.RIGHT).normalized()
 	weak = at + (side * randf_range(-.6, .6) + side.cross(hit.normal) * randf_range(-.6, .6)) + hit.normal * .08
@@ -538,8 +590,7 @@ func _cone(g: Game, from: Vector3, dir: Vector3, w: Dictionary) -> void:
 		var to := e.chest() - from
 		if to.length() < w.reach + e.girth() and not e.hidden() and to.normalized().dot(dir) > w.arc and g.world.raycast(from, to.normalized(), to.length() - .6).is_empty():
 			land_hit(g, e, w, dir, mult)
-	if w.fx & Items.SLOW and g.burning and (g.box_pos - from).normalized().dot(dir) > .8 and position.distance_to(g.box_pos) < w.reach:
-		g.req_douse.rpc_id(1, 1.5)
+
 
 
 ## The APM Rig clicks on whatever is nearest the crosshair. Speed comes from your fingers.
@@ -582,7 +633,7 @@ func _place(g: Game, from: Vector3, dir: Vector3) -> void:
 
 func use_gadget(g: Game) -> void:
 	if gear.gadget < 0:
-		g.toast("No gadget yet. Look for one in crates.")
+		g.toast("No gadget yet")
 		return
 	if gadget_t > 0:
 		Sfx.ui("deny")

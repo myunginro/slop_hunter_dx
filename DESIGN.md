@@ -6,7 +6,7 @@
 
 A co-op platforming FPS about the last people who remember life before AI. Forage the ruins of the analog world, build a fortress anywhere you like, wire it up with questionable power sources, and hold off the slop tide with knockoff gear from 1980-2019.
 
-You are protecting **the Box**: all the remaining non-digitized data in the world. The tide wants to claim it, scan it, then burn it.
+You are protecting **the book tower**: cardboard boxes holding the last real books, never digitized. The tide wants to grab them and run.
 
 The game is ironic. It is, itself, a slop app, and it knows it.
 
@@ -21,9 +21,14 @@ The game is ironic. It is, itself, a slop app, and it knows it.
 Playable on one map, solo or co-op. The data tables are the source of truth: `items.gd` (weapons, gear, knick-knacks), `builds.gd` (buildables), `foes.gd` (enemies, wave themes, run modifiers), `unlocks.gd` (permanent unlocks).
 
 - **Loot:** 26 weapons, 25 pieces of gear in 4 slots, 23 stacking knick-knacks, 4 rarities. Crates and dug-up relics drop them. You carry 6 weapons.
-- **Building:** 37 buildables. A run starts with the basics and learns the rest from blueprints, so every fort is different.
+- **Building:** 40 buildables. A run starts with the basics and learns the rest from blueprints, so every fort is different.
 - **Digging:** trenches, tunnels and refilling. Weak spots double your speed. Veins of junk, tar and relics are buried around the map.
-- **Horde:** 18 enemies in 10 wave themes. Each theme names its counter 25 seconds ahead, or straight away with a Ham Radio. Themes never repeat back to back.
+- **Siege:** from wave 3, Forward Deployed Engineers may build and repair works outside sentry range. The Hallucination Cannon shells your machines and walls, the Scaling Tower lets slop jump your wall, and the Content Mill prints more slop. The wave continues while they stand, for up to 3 minutes. Answer with the Potato Cannon (manned, known from the start) or Patio Trebuchet (automatic), or sally out: hits from up close do 2.5x damage and wrecks drop crates. The Vuvuzela gives the whole team a 15 second charge.
+- **Horde:** 19 enemies and 3 siege works, in 11 wave themes. Each theme names its counter 25 seconds ahead, or straight away with a Ham Radio. Themes never repeat back to back.
+- **Book tower:** 10 boxes. Slop grabs one each and runs; 58 m out it is gone. Kill the thief, pick the box up (you can carry 3) and walk it home. Explosions knock boxes loose, and the boss eats them. After a wave, a lost box may turn up in a far ruin. Losing them all ends the run.
+- **Minds:** about once a second each enemy weighs the books, nearby players, turrets and machines, using its kind's priorities (`MINDS` in `foes.gd`) plus its own nerve. Hurting one makes it angry at you, anger fades, and it gives up on anyone it cannot reach. Only some of a crowd will chase the same player. Hits have a visible wind-up.
+- **Map:** 256 m across, with ruins in three rings. Farther ruins are bigger and hold better loot.
+- **Feedback:** things open, pop, fly and burst instead of vanishing. Chests show what you found on a card: take it or leave it. The HUD uses icons, and a compass marks the tower, stolen books and siege works.
 - **Variety:** some runs get a "patch note" that changes one rule. Milestones permanently add items to the loot pool.
 
 Different from the plan below, for now: the Zero-Day eats machines but does not turn turrets or split, and Prompt Bros, survivors, Holdouts and the other maps are not built.
@@ -59,21 +64,21 @@ The two sides should look like they were made by different species.
 
 A run:
 
-1. **Drop in.** Open terrain, basic tools, and the Box. Choose where to plant it.
+1. **Drop in.** Open terrain, basic tools, and the book tower.
 2. **Between waves.** Forage, build, craft, refuel. Small roaming groups keep trips tense.
 3. **Wave.** The horde attacks from announced directions. New enemy types are teased one wave ahead.
 4. **Final siege.** When the Singularity bar fills. Beat the boss to win.
 5. **Endless mode.** Optional, after a win.
 
-### Losing the Box
+### Losing the books
 
 | Stage | What happens | How to stop it |
 |---|---|---|
-| Claim | Slop reaches the Box | Kill or push it away |
-| Scan | A progress bar fills while slop is touching the Box | Clear the area; progress slowly drains |
-| Burn | The Box ignites | Put it out before it is ash |
+| Grab | Slop at the tower takes a box | Walls, traps, killing it first |
+| Getaway | It runs for the edge with the box overhead | Kill it; the box drops |
+| Loose | A dropped box lies there until someone takes it | Get there before other slop does |
 
-The run ends only when the Box burns. Dead players come back after a "CONTINUE?" countdown, or sooner if a teammate revives them.
+The run ends only when every box is gone. Dead players come back after a "CONTINUE?" countdown, or sooner if a teammate revives them.
 
 ## Signal
 
@@ -169,7 +174,7 @@ An entire desktop computer strapped to your chest: beige tower, CRT, mechanical 
 | Zappy Blaster | Light-gun games | Unlimited ammo, weak; shines on flyers |
 | Free Trial Launcher | 90s internet discs | Ricocheting CDs |
 | Nokiyeah 3310 | Indestructible phones | Grenade that survives; pick it up again |
-| Super Soak'd | 90s water toys | Shorts out bots, extinguishes the Box |
+| Super Soak'd | 90s water toys | Slows bots |
 
 ### Tools and buildables
 
@@ -205,7 +210,7 @@ Holdouts are survivors found out in the ruins. Rescue one, escort them home, and
 | **The Session Musician** | Plays live. Defenses near the music fire in time and hit harder. |
 | **The Reporter** | Reveals the next wave's enemies and direction. Exposes Deepfakes. |
 | **The Translator** | Decodes slop chatter to find rare loot. |
-| **The Librarian** | Guards the Box and slows scanning. Will shush a boss. |
+| **The Librarian** | Guards the books and slows grabbing. Will shush a boss. |
 | **The Voice Actor** | Recorded lines that lure enemies to a decoy. |
 | **The Teacher** | Speeds up revives and upgrades. |
 | **The Support Agent** | An actual human who picks up. Keeps Scam Callers stuck on hold. |
@@ -288,7 +293,7 @@ The last two need map streaming and harder pathfinding, so they come last.
 
 - **Engine:** Godot 4. Move slow systems to C++ if profiling shows a need.
 - **World:** chunked voxel grid with fast rebuilds when blocks change.
-- **Networking:** the host runs enemies, blocks, power and the Box. Players control their own movement and aim, which is fine for co-op.
+- **Networking:** the host runs enemies, blocks, power and the books. Players control their own movement and aim, which is fine for co-op.
 - **Pathfinding:** shared maps for the whole horde, one per movement type (walk, climb, burrow), where walls cost time to breach. Flyers steer directly.
 - **Power:** recalculated only when the grid changes.
 

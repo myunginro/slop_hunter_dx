@@ -1,10 +1,10 @@
 class_name Items
 ## All loot and weapon data. Add an entry here and it joins the loot pool.
 
-enum { ROCK, SCRAP, FUEL, AMMO, MEDKIT, CRATE, LOOT }
+enum { ROCK, SCRAP, FUEL, AMMO, MEDKIT, CRATE, LOOT, BOOKS }
 const PROPS: Array[Dictionary] = [
 	{name = "Rocks", gives = {stone = 8}}, {name = "E-waste", gives = {scrap = 9}}, {name = "Jerrycan", gives = {fuel = 10}},
-	{name = "Ammo"}, {name = "Medkit"}, {name = "crate"}, {name = "loot"},
+	{name = "Ammo"}, {name = "Medkit"}, {name = "crate"}, {name = "loot"}, {name = "grab the books"},
 ]
 const START := {wood = 30, stone = 20, scrap = 22, fuel = 20, dirt = 0}
 
@@ -18,6 +18,7 @@ enum { SLOW = 1, BURN = 2, STUN = 4 }
 
 enum { PICKAXE, PORT_ONE, PISTOL, BOOMSTICK, DISCS }
 const FIREBALL := 26 # hidden: the Fight Stick's motion input
+const SHELL := 27 # hidden: what a Potato Cannon fires
 
 const _B := Color("26262a")
 const _S := Color("8b9098")
@@ -47,7 +48,7 @@ static var WEAPONS: Array = _fill([
 		parts = [[0, Vector3(.95, .07, .32), Vector3(0, .05, -.45), Color("cfc7ab")], [0, Vector3(.6, .04, .2), Vector3(-.13, .1, -.45), Color("a8a28c")], [0, Vector3(.18, .04, .2), Vector3(.33, .1, -.45), _W]]},
 	{name = "Nokiyeah 3310", kind = "shot", rate = .8, ammo = 3, dmg = 70, speed = 18.0, grav = 18.0, bounce = 3, boom = 3.6, special = "Bouncing grenade", tip = "The phone is fine. The ground is not.",
 		parts = [[0, Vector3(.13, .3, .06), Vector3(0, 0, -.3), Color("2c3f66")], [0, Vector3(.1, .09, .02), Vector3(0, .06, -.265), Color("a8c26a")], [0, Vector3(.1, .12, .02), Vector3(0, -.07, -.265), _W]]},
-	{name = "Super Soak'd 2000", kind = "cone", rate = .1, ammo = 1, ammo_every = 4, dmg = 3, reach = 12.0, arc = .95, force = 2.0, pct = 1, fx = SLOW, sound = "water", special = "Slows slop. Puts out the Box", tip = "Electronics hate this one weird trick.",
+	{name = "Super Soak'd 2000", kind = "cone", rate = .1, ammo = 1, ammo_every = 4, dmg = 3, reach = 12.0, arc = .95, force = 2.0, pct = 1, fx = SLOW, sound = "water", special = "Slows slop", tip = "Electronics hate this one weird trick.",
 		parts = [[0, Vector3(.12, .14, .7), Vector3(0, 0, -.2), Color("d9c22e")], [2, Vector3(.24, .22, .4), Vector3(0, .15, .02), Color("37b05a")], [1, Vector3(.03, .15, 0), Vector3(0, 0, -.6), Color("d9602e"), Vector3(90, 0, 0)]]},
 	{name = "Rocket Lawnchair", kind = "shot", rarity = 2, rate = 1.0, ammo = 6, dmg = 95, speed = 28.0, boom = 4.2, sound = "rocket", special = "Splash. Rocket jump", tip = "Aim down. Jump. Shoot. Regret nothing.",
 		parts = [[1, Vector3(.1, .95, 0), Vector3(0, .04, -.25), Color("5c6b3a"), Vector3(90, 0, 0)], [1, Vector3(.14, .1, 0), Vector3(0, .04, -.7), Color("3a4426"), Vector3(90, 0, 0)], [0, Vector3(.3, .03, .3), Vector3(.18, -.1, 0), _W], [0, Vector3(.3, .3, .03), Vector3(.18, .05, .15), Color("4a8ac0")]]},
@@ -77,6 +78,8 @@ static var WEAPONS: Array = _fill([
 		parts = [[0, Vector3(.6, .42, .06), Vector3(-.25, .28, -.55), Color("cfc7ab")], [0, Vector3(.5, .33, .02), Vector3(-.25, .28, -.515), Color("2f6b5a")], [0, Vector3(.62, .05, .22), Vector3(-.25, 0, -.4), Color("bdb594")], [0, Vector3(.55, .03, .16), Vector3(-.25, .04, -.4), _W], [0, Vector3(.08, .05, .12), Vector3(.18, .01, -.4), _W]]},
 	{name = "Fireball", kind = "shot", rarity = -1, dmg = 60, pct = 20, force = 9.0, speed = 20.0, pierce = true, size = 2.0, sound = "disc",
 		parts = [[2, Vector3(.3, .3, .3), Vector3.ZERO, Color("6ac8ff")]]},
+	{name = "Potato", kind = "shot", rarity = -1, rate = 1.5, dmg = 130, speed = 36.0, grav = 14.0, boom = 3.4, life = 6.0, size = 1.4, sound = "boom",
+		parts = [[2, Vector3(.28, .24, .4), Vector3.ZERO, Color("a8803f")]]},
 ])
 
 ## slot gear: one per slot. add: stats while worn (see Player.stat).

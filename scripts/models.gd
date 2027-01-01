@@ -77,7 +77,7 @@ static func enemy(kind: int) -> ArrayMesh:
 			_cache[kind] = bake(_human_parts(Color("4a7ac0")), slop_mat(), false)
 			return _cache[kind]
 		var makers: Array[Callable] = [_slopling, _climber, _cherub, _unicorn, _hyperscaler, _leader, _scammer, _app, _trial, _slopling,
-			_miner, _rsa, _tunneler, _treb, _scraper, _zeroday, _influencer, _spam]
+			_miner, _rsa, _tunneler, _treb, _scraper, _zeroday, _influencer, _spam, _engineer, _cannon, _tower, _mill]
 		_cache[kind] = bake(makers[kind].call(), slop_mat(), false)
 	return _cache[kind]
 
@@ -287,6 +287,52 @@ static func _influencer() -> Array:
 	return p
 
 
+static func _engineer() -> Array:
+	var p := _suit(Color(1, .5, .1), Color(.95, .75, .62), 2, .55)
+	p.append(_ball(Vector3(.56, .32, .58), Vector3(0, 1.84, 0), Color(1, .85, .1))) # hard hat
+	p.append(_ball(Vector3(.64, .1, .5), Vector3(0, .95, 0), Color(.85, 1, .3)))
+	p.append(_ball(Vector3(.1, .1, .9), Vector3(.45, 1.35, -.5), Color(.6, .62, .68), Vector3(50, 0, 0))) # a wrench, generated
+	p.append(_ball(Vector3(.3, .22, .1), Vector3(.45, 1.75, -.85), Color(.6, .62, .68)))
+	return p
+
+
+static func _cannon() -> Array:
+	var p := [
+		_ball(Vector3(1.9, .9, 2.0), Vector3(0, .6, .1), Color(.5, .25, .75), Vector3.ZERO, 20), _ball(Vector3(.95, .95, 2.9), Vector3(0, 1.45, -.5), Color(.95, .6, .75), Vector3(18, 0, 0), 20),
+		_ball(Vector3(.8, .8, .3), Vector3(0, 1.87, -1.8), Color(.08, .02, .1), Vector3(18, 0, 0))]
+	_face(p, Vector3(0, .75, -.92), 1.7)
+	for i in 5: # wheels, roughly
+		p.append(_ball(Vector3(.3, .95, .95), Vector3(-1.0 if i % 2 == 0 else 1.0, .45, -.55 + i * .32), Color(.25, .12, .35)))
+	for i in 7: # the lips have fingers
+		var a := TAU * i / 7
+		p.append(_ball(Vector3(.12, .12, .5), Vector3(cos(a) * .42, 1.85 + sin(a) * .42, -1.85), Color(.98, .7, .6), Vector3(18, 0, 0), 6))
+	return p
+
+
+static func _tower() -> Array:
+	var p := []
+	for i in 5:
+		p.append(_ball(Vector3(2.3 - i * .12, 1.35, 2.2 - i * .1), Vector3(sin(i * 2.0) * .1, .7 + i * .95, 0), Color.from_hsv(.52 + i * .05, .45, .85), Vector3.ZERO, 18))
+		if i % 2 == 0:
+			_face(p, Vector3(.15 - i * .1, .8 + i * .95, -1.02 + i * .05), 1.6)
+	for i in 9: # a ladder nobody checked
+		p.append(_ball(Vector3(1.0, .12, .12), Vector3(0, .4 + i * .5, 1.12 - i * .03), Color(.95, .8, .3), Vector3(0, 0, sin(i * 3.0) * 14), 6))
+	p.append(_ball(Vector3(1.6, .18, 1.5), Vector3(0, 5.0, -1.0), Color(.95, .8, .3)))
+	for i in 4:
+		p.append(_ball(Vector3(.4, .9, .9), Vector3(-1.1 if i % 2 == 0 else 1.1, .4, -.6 + (i / 2) * 1.2), Color(.15, .2, .3)))
+	return p
+
+
+static func _mill() -> Array:
+	var p := [
+		_ball(Vector3(2.4, 2.0, 2.0), Vector3(0, 1.0, 0), Color(.95, .95, 1.0), Vector3.ZERO, 22), _ball(Vector3(1.3, .9, 1.3), Vector3(0, 2.1, .1), Color(.3, .5, 1)),
+		_ball(Vector3(1.5, .6, .5), Vector3(0, .65, -.85), Color(.08, .05, .12))]
+	_face(p, Vector3(0, 1.45, -.88), 2.0)
+	for i in 8: # drafts falling out of its mouth
+		p.append(_ball(Vector3(.5, .05, .65), Vector3(sin(i * 2.1) * .5, .1 + i * .07, -1.2 - (i % 3) * .2), Color.from_hsv(i / 8.0, .25, 1), Vector3(i * 9 - 30, i * 40, 0), 6))
+	return p
+
+
 static func _spam() -> Array:
 	var p := [_ball(Vector3(.6, .4, .12), Vector3(0, .25, 0), Color(.98, .97, .9)), _ball(Vector3(.14, .14, .1), Vector3(0, .28, -.06), Color(.9, .1, .1), Vector3.ZERO, 6)]
 	for s: float in [-1.0, 1.0]:
@@ -395,9 +441,54 @@ static func prop(kind: int) -> ArrayMesh:
 			_box(Vector3(.45, .3, .2), Vector3(0, .16, 0), Color("e8e4d8")), _box(Vector3(.2, .06, .01), Vector3(0, .16, -.105), Color("3f9a55")), _box(Vector3(.06, .2, .01), Vector3(0, .16, -.105), Color("3f9a55"))])
 	if kind == Items.LOOT:
 		return _baked("loot", [_box(Vector3(.4, .3, .4), Vector3(0, .16, 0), Color("cbb58a"), Vector3(0, 15, 0)), _box(Vector3(.42, .04, .1), Vector3(0, .31, 0), Color("e8e4d8"), Vector3(0, 15, 0))])
-	return _baked("crate", [
-		_box(Vector3(.8, .55, .55), Vector3(0, .28, 0), Color("8a6a42")), _box(Vector3(.84, .08, .59), Vector3(0, .12, 0), Color("6b4f30")), _box(Vector3(.84, .08, .59), Vector3(0, .46, 0), Color("6b4f30")),
-		_box(Vector3(.3, .3, .01), Vector3(0, .3, -.3), Color("e8c93a"), Vector3(0, 0, 8))])
+	return _baked("crate", _crate_body() + _crate_lid(Vector3(0, .46, .28)))
+
+
+## What a loot code looks like, on the ground and in the HUD.
+@warning_ignore("integer_division")
+static func loot(code: int) -> ArrayMesh:
+	var i := code % 1000
+	var c := Color.from_hsv(fmod(i * .381, 1.0), .45, .75)
+	var black := Color("26262a")
+	match code / 1000:
+		Items.WEAPON: return tool(i)
+		Items.PLAN: return tool(100 + i)
+		Items.WEAR:
+			match Items.GEAR[i].slot:
+				"head": return _baked("g%d" % i, [
+					_ball(Vector3(.6, .55, .65), Vector3(0, .2, 0), c, Vector3.ZERO, 10), _box(Vector3(.66, .07, .8), Vector3(0, .1, -.06), c.darkened(.3)), _box(Vector3(.12, .1, .04), Vector3(0, .3, -.33), Color("e8e4d8"))])
+				"body": return _baked("g%d" % i, [
+					_box(Vector3(.56, .66, .3), Vector3(0, .33, 0), c), _box(Vector3(.2, .3, .28), Vector3(-.36, .52, 0), c.darkened(.15), Vector3(0, 0, 24)), _box(Vector3(.2, .3, .28), Vector3(.36, .52, 0), c.darkened(.15), Vector3(0, 0, -24)),
+					_box(Vector3(.04, .6, .02), Vector3(0, .33, -.16), black), _box(Vector3(.58, .07, .32), Vector3(0, .1, 0), black)])
+				"feet": return _baked("g%d" % i, [
+					_box(Vector3(.2, .34, .24), Vector3(-.16, .25, .08), c), _box(Vector3(.2, .18, .46), Vector3(-.16, .14, -.06), c), _box(Vector3(.22, .07, .5), Vector3(-.16, .04, -.06), Color("e8e4d8")),
+					_box(Vector3(.2, .34, .24), Vector3(.16, .25, .02), c), _box(Vector3(.2, .18, .46), Vector3(.16, .14, -.12), c), _box(Vector3(.22, .07, .5), Vector3(.16, .04, -.12), Color("e8e4d8"))])
+			return _baked("g%d" % i, [
+				_box(Vector3(.36, .6, .16), Vector3(0, .3, 0), c, Vector3(-8, 0, 0)), _box(Vector3(.28, .22, .02), Vector3(0, .42, -.1), Color("bfe8d8"), Vector3(-8, 0, 0)), _cyl(.02, .35, Vector3(.13, .72, 0), black),
+				_box(Vector3(.07, .07, .03), Vector3(-.08, .18, -.07), Color("a3302a")), _box(Vector3(.07, .07, .03), Vector3(.06, .18, -.07), Color("d9b52e"))])
+	match i % 3:
+		0: return _baked("k%d" % i, [_cyl(.17, .45, Vector3(0, .24, 0), c), _cyl(.175, .14, Vector3(0, .26, 0), c.lightened(.5)), _cyl(.15, .03, Vector3(0, .48, 0), Color("b9b9bf"))])
+		1: return _baked("k%d" % i, [_box(Vector3(.42, .58, .05), Vector3(0, .3, 0), Color("e8e4d8"), Vector3(0, 0, 6)), _box(Vector3(.34, .3, .06), Vector3(0, .37, 0), c, Vector3(0, 0, 6)), _box(Vector3(.3, .05, .06), Vector3(.02, .12, 0), black, Vector3(0, 0, 6))])
+	return _baked("k%d" % i, [_ball(Vector3(.45, .45, .45), Vector3(0, .24, 0), c, Vector3(20, 10, 0), 10), _box(Vector3(.47, .08, .47), Vector3(0, .24, 0), c.darkened(.4), Vector3(20, 10, 0))])
+
+
+static func crate_body() -> ArrayMesh:
+	return _baked("crate_body", _crate_body() + [_box(Vector3(.7, .02, .45), Vector3(0, .41, 0), Color("1a1410"))])
+
+
+## Its origin is the hinge.
+static func crate_lid() -> ArrayMesh:
+	return _baked("crate_lid", _crate_lid(Vector3.ZERO))
+
+
+static func _crate_lid(hinge: Vector3) -> Array:
+	return [_box(Vector3(.86, .14, .6), hinge + Vector3(0, .05, -.28), Color("7a5c38")), _box(Vector3(.16, .16, .04), hinge + Vector3(0, 0, -.6), Color("c9a227"))]
+
+
+static func _crate_body() -> Array:
+	return [
+		_box(Vector3(.8, .42, .55), Vector3(0, .21, 0), Color("8a6a42")), _box(Vector3(.84, .08, .59), Vector3(0, .12, 0), Color("6b4f30")), _box(Vector3(.84, .08, .59), Vector3(0, .38, 0), Color("6b4f30")),
+		_box(Vector3(.26, .2, .01), Vector3(0, .24, -.28), Color("e8c93a"), Vector3(0, 0, 8))]
 
 
 ## A little glowing arrow over supplies.
@@ -413,6 +504,26 @@ static func marker(color: Color, rare: bool) -> CylinderMesh:
 		var mat := StandardMaterial3D.new()
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.albedo_color = color
+		m.material = mat
+		_cache[key] = m
+	return _cache[key]
+
+
+## A soft column of light over loot. Rarer is taller.
+static func beam(color: Color, height: float) -> CylinderMesh:
+	var key := "beam%s%s" % [color.to_html(), height]
+	if not _cache.has(key):
+		var m := CylinderMesh.new()
+		m.top_radius = .01
+		m.bottom_radius = .09
+		m.height = height
+		m.radial_segments = 8
+		m.rings = 0
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.albedo_color = Color(color, .45)
 		m.material = mat
 		_cache[key] = m
 	return _cache[key]
@@ -511,31 +622,24 @@ static func tool(kind: int) -> ArrayMesh:
 	return _baked("tool%d" % kind, parts)
 
 
-## The Box: everything left that was never digitised.
-static func the_box() -> ArrayMesh:
+## A cardboard box of real books. Everything left that was never digitised.
+static func book_box() -> ArrayMesh:
 	var card := Color("b98a55")
-	return bake([
-		_box(Vector3(1.0, .08, .8), Vector3(0, .04, 0), card),
-		_box(Vector3(1.0, .6, .06), Vector3(0, .3, .4), card),
-		_box(Vector3(1.0, .6, .06), Vector3(0, .3, -.4), card.darkened(.08)),
-		_box(Vector3(.06, .6, .8), Vector3(.5, .3, 0), card.darkened(.05)),
-		_box(Vector3(.06, .6, .8), Vector3(-.5, .3, 0), card.darkened(.05)),
-		_box(Vector3(1.0, .04, .34), Vector3(0, .62, .54), card.lightened(.1), Vector3(25, 0, 0)),
-		_box(Vector3(1.0, .04, .34), Vector3(0, .62, -.54), card.lightened(.1), Vector3(-25, 0, 0)),
-		_box(Vector3(.12, .5, .36), Vector3(-.32, .5, .1), Color("1d1d22"), Vector3(0, 0, 6)),
-		_box(Vector3(.125, .2, .3), Vector3(-.32, .55, .1), Color("f0ead8"), Vector3(0, 0, 6)),
-		_box(Vector3(.1, .55, .4), Vector3(-.14, .5, .05), Color("d8402f"), Vector3(0, 0, -5)),
-		_box(Vector3(.5, .5, .02), Vector3(.18, .6, .22), Color("2f58c9"), Vector3(-10, 0, 8)),
-		_box(Vector3(.42, .42, .03), Vector3(.2, .58, .08), Color("f2d24a"), Vector3(-14, 0, -7)),
-		_box(Vector3(.2, .3, .2), Vector3(.25, .5, -.18), Color("8d8d95"), Vector3(0, 30, 0)),
-	], human_mat(), true)
+	var parts := [
+		_box(Vector3(.76, .5, .62), Vector3(0, .25, 0), card), _box(Vector3(.78, .02, .14), Vector3(0, .5, 0), Color("d9c9a0")), _box(Vector3(.14, .3, .01), Vector3(0, .36, -.315), Color("d9c9a0")),
+		_box(Vector3(.4, .12, .01), Vector3(-.12, .16, -.315), Color("2a2622"), Vector3(0, 0, 4)),
+		_box(Vector3(.76, .02, .3), Vector3(0, .52, .42), card.lightened(.12), Vector3(-30, 0, 0)), _box(Vector3(.76, .02, .3), Vector3(0, .52, -.42), card.darkened(.1), Vector3(30, 0, 0))]
+	var spines: Array[Color] = [Color("a3302a"), Color("2f58a9"), Color("3f7a4a"), Color("d9b52e"), Color("5a3f7a"), Color("e8e4d8")]
+	for i in 6:
+		parts.append(_box(Vector3(.085, .2 + (i * 7 % 3) * .05, .4), Vector3(-.27 + i * .108, .56, .02), spines[i], Vector3(0, 0, (i * 5 % 7) - 3)))
+	return _baked("books", parts)
 
 
 ## Builds every model up front. Baking an enemy takes long enough to drop frames mid-fight.
 static func warm_up() -> void:
 	for k in Foes.LIST.size():
 		enemy(k)
-	for i in Items.WEAPONS.size() - 1:
+	for i in Items.WEAPONS.size():
 		tool(i)
 	for b: Dictionary in Builds.LIST:
 		if b.block >= World.GEN and b.block != World.FILL:

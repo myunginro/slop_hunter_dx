@@ -4,13 +4,14 @@ extends Node3D
 ## Terrain: a density field, meshed as a smooth surface you walk on with real slopes.
 ## Built pieces and tree trunks: grid cells with their own meshes and materials.
 
-const SX := 96
+const SX := 256
 const SY := 32
-const SZ := 96
+const SZ := 256
 const LAYER := SX * SZ
 const CHUNK := 16
 const SOLID_D := 128 # density at or above this is ground
 const DENS_K := 50.0 # density change per metre of height
+const PATHS := 50 # walkers path-find this close to the tower; farther out they just head for it
 const EDGE_H := 8.0 # terrain flattens to this at the border, meeting the far plane
 
 ## Order matters: ground up to BEDROCK, then TRUNK, then walls up to RUIN, then things with models.
@@ -20,7 +21,7 @@ enum {
 	GATE, LADDER, PAD, SPIKES, MINE, GLUE, BANANA, LAVA, SHOCK, BOMB,
 	GEN, BATTERY, SOLAR, BIKE, REACTOR, GPU,
 	SENTRY, TENNIS, GLOBE, CRT, FLAMER, SPRINKLER, LASER, MICROWAVE, DISCO,
-	LIGHT, JUKEBOX, VENDING, PRESS, DECOY, JAMMER, RADIO, FILL,
+	LIGHT, JUKEBOX, VENDING, PRESS, DECOY, JAMMER, RADIO, POTATO, LOBBER, HORN, FILL,
 }
 const FOR_SLOP := 1
 const FOR_PLAYERS := 2
@@ -34,6 +35,7 @@ var vox := PackedByteArray()
 var den := PackedByteArray() # terrain density, sampled at cell centres
 var next_cell := PackedInt32Array() # flow field: cell index -> next cell toward the Box, or -1
 var ruins: Array[Vector3i] = [] # host only: ruin centres, for loot
+var ruin_tier: Array[int] = [] # 0 near, 2 far: better loot
 var hit_wall := false
 var hit_floor := false
 var hit_ceil := false
@@ -146,7 +148,17 @@ func _lift(p: Vector3) -> float:
 		var d := density(p)
 		if d < SOLID_D + .5:
 			break
+		var low := p.y
 		p.y += maxf((d - SOLID_D) / DENS_K, .01)
+		if density(p) < SOLID_D - 4: # stepped clean over a sharp edge, as dug ground has: close in on it
+			var high := p.y
+			for k in 6:
+				p.y = (low + high) * .5
+				if density(p) > SOLID_D:
+					low = p.y
+				else:
+					high = p.y
+			return high
 	return p.y
 
 
@@ -163,29 +175,38 @@ func generate(world_seed: int) -> void:
 	hills.seed = world_seed
 	hills.frequency = .017
 	hills.fractal_octaves = 3
+	var ridges := FastNoiseLite.new() # valleys and ridges too big for the old map
+	ridges.seed = world_seed + 1
+	ridges.frequency = .006
+	ridges.fractal_octaves = 2
 	vox.fill(AIR)
 	for z in SZ:
 		for x in SX:
 			var r := Vector2(x + .5 - SX * .5, z + .5 - SZ * .5).length()
-			var amount := smoothstep(9.0, 26.0, r)
-			var h := 9.0 + hills.get_noise_2d(x, z) * 11.0 * amount
+			var h := 9.0 + hills.get_noise_2d(x, z) * 11.0 * smoothstep(9.0, 26.0, r) + ridges.get_noise_2d(x, z) * 17.0 * smoothstep(32.0, 75.0, r)
 			var border := minf(minf(x, SX - 1 - x), minf(z, SZ - 1 - z))
-			_column(x, z, lerpf(EDGE_H, h, smoothstep(0.0, 9.0, border)))
-	for i in 5:
-		var a := TAU * i / 5.0 + rng.randf() * .5
-		_ruin(int(SX * .5 + cos(a) * 31), int(SZ * .5 + sin(a) * 31), rng)
-	for i in 46: # buried treasure: circuit boards, tar and relics
-		var x := rng.randi_range(6, SX - 7)
-		var z := rng.randi_range(6, SZ - 7)
+			_column(x, z, lerpf(EDGE_H, clampf(h, 3.5, 23.0), smoothstep(0.0, 12.0, border)))
+	# Ruins in three rings. Farther ones are bigger and hold better loot.
+	for ring: Array in [[5, 31, 0], [8, 64, 1], [11, 100, 2]]:
+		for i: int in ring[0]:
+			var a: float = TAU * i / ring[0] + rng.randf() * .5
+			var far: float = ring[1] + rng.randf_range(-6, 6) * ring[2]
+			_ruin(int(SX * .5 + cos(a) * far), int(SZ * .5 + sin(a) * far), ring[2], rng)
+	for i in 270: # buried treasure: circuit boards, tar and relics
+		var x := rng.randi_range(8, SX - 9)
+		var z := rng.randi_range(8, SZ - 9)
+		if i < 40: # enough within reach of home
+			x = clampi(int(SX * .5) + rng.randi_range(-42, 42), 8, SX - 9)
+			z = clampi(int(SZ * .5) + rng.randi_range(-42, 42), 8, SZ - 9)
 		var kind: int = [JUNK, JUNK, JUNK, TAR, TAR, RELIC][i % 6]
 		var r := 1.2 if kind == RELIC else rng.randf_range(1.6, 2.6)
 		var c := Vector3(x, top_y(x, z) - rng.randf_range(1.0, 6.0), z)
 		_vein(c, r, kind)
-	for i in 75:
+	for i in 480:
 		var x := rng.randi_range(4, SX - 5)
 		var z := rng.randi_range(4, SZ - 5)
 		var y := top_y(x, z)
-		if Vector2(x - SX * .5, z - SZ * .5).length() > 15 and vox[idx(x, y - 1, z)] == GRASS:
+		if y < SY - 6 and Vector2(x - SX * .5, z - SZ * .5).length() > 15 and vox[idx(x, y - 1, z)] == GRASS:
 			for dy in 4:
 				vox[idx(x, y + dy, z)] = TRUNK
 	rebuild_all()
@@ -212,23 +233,28 @@ func _column(x: int, z: int, h: float) -> void:
 			vox[i] = AIR
 
 
-func _ruin(cx: int, cz: int, rng: RandomNumberGenerator) -> void:
+func _ruin(cx: int, cz: int, tier: int, rng: RandomNumberGenerator) -> void:
 	var base := top_y(cx, cz)
+	var hx := 4 + tier * 2 + rng.randi_range(0, tier)
+	var hz := 3 + tier * 2
 	ruins.append(Vector3i(cx, base, cz))
-	for dx in range(-7, 8):
-		for dz in range(-6, 7):
+	ruin_tier.append(tier)
+	for dx in range(-hx - 3, hx + 4):
+		for dz in range(-hz - 3, hz + 4):
 			var x := cx + dx
 			var z := cz + dz
-			var out := maxf(absi(dx) - 5, absi(dz) - 4) # blend the pad into the hillside
+			var out := maxf(absi(dx) - hx - 1, absi(dz) - hz - 1) # blend the pad into the hillside
 			var here := ground(x + .5, z + .5)
 			_column(x, z, lerpf(base, here, clampf(out / 3.0, 0, 1)))
 			if out <= 0:
 				vox[idx(x, base - 1, z)] = STONE
-			if (absi(dx) == 4 and absi(dz) <= 3) or (absi(dz) == 3 and absi(dx) <= 4):
-				if dz == 3 and absi(dx) < 2:
-					continue
-				for y in rng.randi_range(1, 4):
-					vox[idx(x, base + y, z)] = RUIN
+			var wall := (absi(dx) == hx and absi(dz) <= hz) or (absi(dz) == hz and absi(dx) <= hx)
+			if tier > 0 and dx == 1 and absi(dz) > 1 and absi(dz) <= hz: # big ones have rooms
+				wall = true
+			if wall and not (absi(dz) == hz and absi(dx + 2) < 2):
+				for y in rng.randi_range(1, 4 + tier):
+					if base + y < SY - 1:
+						vox[idx(x, base + y, z)] = RUIN
 
 
 func pack() -> PackedByteArray:
@@ -323,11 +349,17 @@ func _fell(i: int) -> void:
 
 
 func rebuild_all() -> void:
+	var order: Array[Vector2i] = []
 	@warning_ignore("integer_division")
 	for cz in SZ / CHUNK:
 		@warning_ignore("integer_division")
 		for cx in SX / CHUNK:
-			_dirty[Vector2i(cx, cz)] = true
+			order.append(Vector2i(cx, cz))
+	@warning_ignore("integer_division")
+	var mid := Vector2i(SX, SZ) / CHUNK / 2
+	order.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(mid) < b.distance_squared_to(mid))
+	for k in order: # what you can see first
+		_dirty[k] = true
 	_flow_dirty = true
 	for i in range(LAYER, vox.size()):
 		if vox[i] == TRUNK and vox[i - LAYER] != TRUNK:
@@ -336,6 +368,7 @@ func rebuild_all() -> void:
 			t.mesh = Looks.tree(i % 4)
 			t.position = Vector3(c.x + .5, ground_at_foot(c), c.z + .5)
 			t.rotation.y = i * 2.4
+			t.visibility_range_end = 150
 			t.scale = Vector3.ONE * (.85 + .35 * float(i * 7919 % 101) / 100.0)
 			add_child(t)
 			_trees[i] = t
@@ -374,6 +407,8 @@ func _apply_chunk(k: Vector2i, out: Array) -> void:
 	if not _chunks.has(k):
 		var mi := MeshInstance3D.new()
 		var gi := MultiMeshInstance3D.new()
+		gi.visibility_range_end = 75
+		gi.visibility_range_end_margin = 10
 		gi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		add_child(gi)
@@ -413,6 +448,7 @@ func _flow_job(v: PackedByteArray, goals: Dictionary, breach: PackedInt32Array, 
 
 ## Dijkstra outward from the Box over every standable cell, using cost buckets.
 ## Solid blocks can be entered for a price, so sealed forts still have a route: through the wall.
+@warning_ignore("integer_division")
 static func _flow(v: PackedByteArray, goals: Dictionary, breach: PackedInt32Array, sol: PackedByteArray) -> PackedInt32Array:
 	# breach and sol are thread-local copies: sharing arrays with the main thread slows both down.
 	var nxt := PackedInt32Array()
@@ -448,16 +484,16 @@ static func _flow(v: PackedByteArray, goals: Dictionary, breach: PackedInt32Arra
 				var off := 0
 				match side:
 					0:
-						if x == 0: continue
+						if x <= SX / 2 - PATHS: continue
 						off = -1
 					1:
-						if x == SX - 1: continue
+						if x >= SX / 2 + PATHS: continue
 						off = 1
 					2:
-						if z == 0: continue
+						if z <= SZ / 2 - PATHS: continue
 						off = -SX
 					3:
-						if z == SZ - 1: continue
+						if z >= SZ / 2 + PATHS: continue
 						off = SX
 				for dy in range(-1, 4):
 					var py := y + dy

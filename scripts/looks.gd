@@ -287,7 +287,7 @@ static func scenery(parent: Node3D) -> void:
 	_env.glow_intensity = .35
 	_env.fog_enabled = true
 	_env.fog_light_color = Color("b3aa97")
-	_env.fog_density = .009
+	_env.fog_density = .0065
 	_env.fog_sky_affect = .45
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = .92
@@ -324,3 +324,13 @@ static func set_night(n: float) -> void:
 	_sky.ground_bottom_color = Color("57544c").lerp(Color("0c0c12"), n)
 	_env.fog_light_color = Color("b3aa97").lerp(Color("1d1a2a"), n)
 	_env.ambient_light_energy = lerpf(.9, 1.4, n)
+
+
+## Debris color when something is placed or broken.
+static func dust(block: int) -> Color:
+	match block:
+		World.PLANK, World.TRUNK, World.LADDER: return Color("b08a58")
+		World.BRICK, World.FIREWALL: return Color("9a5340")
+		World.PLATE: return Color("8a5a40")
+		World.RUIN: return Color("a8a294")
+	return Color("8b9098")

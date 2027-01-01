@@ -9,7 +9,7 @@ const FILE := "user://tips.cfg"
 var _lessons: Array = [
 	["move", "GETTING AROUND", "WASD to move, Shift to sprint, Space twice to double jump.", func(g: Game, me: Player) -> bool: return me.position.distance_to(g.box_pos) > 9],
 	["forage", "FORAGE", "Grab glowing supplies with E. Chop trees with the pickaxe for wood. Close supplies run out, so go farther each time.", func(g: Game, _me: Player) -> bool: return g.taken > 0],
-	["wall", "BUILD WALLS", "Q opens build mode. Pick with 1-9 or the wheel, click to place. Protect the Box: lose it and the run ends.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK) or g.built.has(World.BRICK)],
+	["wall", "BUILD WALLS", "Q opens build mode. Pick with 1-9 or the wheel, click to place. Protect the book tower: lose every box and the run ends.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK) or g.built.has(World.BRICK)],
 	["dig", "DIG IN", "Hit the ground with the pickaxe to carve trenches and tunnels. Slop falls in and has to climb out. Aim for the glowing spot for double speed. Look for circuit boards, tar and gold underground.", func(g: Game, _me: Player) -> bool: return g.stash.dirt >= 6],
 	["gen", "MAKE POWER", "Place a Gas Generator, then press E on it to pour in fuel. It gives 20 power.", func(g: Game, _me: Player) -> bool: return g.power.supply > 0],
 	["use", "USE POWER", "Machines within 9 m wire themselves together. Add a Sentry (6 power) or a Work Light (2).", func(g: Game, _me: Player) -> bool: return g.power.demand > 0],
@@ -17,18 +17,17 @@ var _lessons: Array = [
 	["doom", "THE SINGULARITY (top bar)", "The AI improves itself all run long. Each stage makes slop tougher. When it fills, the final boss comes. Beat it to win."],
 	["port", "THE PORT ONE", "Press 2. Hits raise a slop's %, and higher % means it flies farther. Every third hit is a smash. Knock them into walls!", func(g: Game, _me: Player) -> bool: return g.enemies.values().any(func(e: Enemy) -> bool: return e.pct > 25)],
 	["stats", "COMPARE WEAPONS", "Hold Tab to see your weapons, gear and stats. In build mode it lists every blueprint you know."],
-	["loot", "LOOT", "Crates hold weapons, gear, gadgets (F), knick-knacks that stack forever, and blueprints for new things to build. Color shows rarity."],
+	["loot", "LOOT", "Open chests with E. Take what you like, or press X to leave it for a friend. Taller light means rarer."],
 	["battery", "SPARE POWER", "Car Batteries soak up extra power and keep the lights on when a generator runs dry. They are silent."],
 ]
 var _alerts := {
 	"wave": ["SLOP INCOMING", "They attack from the direction announced. Walkers break the weakest wall on their route, so leave one on purpose and guard it."],
-	"scan": ["THEY'RE SCANNING THE BOX", "Clear the slop around it. The blue bar drains when nobody is touching the Box. At 100% they set it on fire."],
-	"burn": ["PUT IT OUT", "Stand next to the Box and hold E."],
+	"steal": ["STOP THIEF", "Slop grabs a box and runs. Take the thief down, pick up the box with E and carry it back to the tower. Blinking marks on the compass show where stolen books are."],
 	"brownout": ["BROWNOUT", "You are using more power than you make, so everything shut off. Add fuel, a generator or batteries."],
 	"elite1": ["FINE-TUNED SLOP", "Gold and huge: more than twice the health. Raise its % and launch it."],
 	"elite2": ["OVERCLOCKED SLOP", "Red and much faster. Slow it down with walls."],
 	"elite3": ["OPEN-SOURCED SLOP", "Green: it releases two copies when it dies. Use splash or discs."],
-	"boss": ["THE HYPERSCALER", "It crushes straight through everything. Shoot it with all you have before it reaches the Box."],
+	"boss": ["THE HYPERSCALER", "It crushes straight through everything. Shoot it with all you have before it reaches the books."],
 }
 var _seen := {}
 var _now := ""

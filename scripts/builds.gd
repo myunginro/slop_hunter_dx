@@ -59,7 +59,7 @@ static var LIST: Array = _fill([
 		parts = [[0, Vector3(.7, .3, .8), Vector3(0, .2, 0), _WOOD], [1, Vector3(.26, .9, 0), Vector3(0, .6, -.1), _B, Vector3(60, 0, 0)], [0, Vector3(.35, .3, .3), Vector3(.0, .95, -.45), Color("cfc7ab"), Vector3(-20, 0, 0)]]},
 	{name = "Tiki Flame Jet", block = World.FLAMER, rarity = 1, cost = {scrap = 8, wood = 4}, hp = 150, turret = true, tip = "No power, but sips fuel. Burns a crowd",
 		parts = [[1, Vector3(.13, .8, 0), Vector3(0, .4, 0), _WOOD], [2, Vector3(.3, .2, .3), Vector3(0, .85, 0), _B], [2, Vector3(.16, .3, .16), Vector3(0, 1.0, 0), Color("ffb13a")]]},
-	{name = "Lawn Sprinkler", block = World.SPRINKLER, cost = {scrap = 5}, hp = 80, use = 2, turret = true, tip = "2 power. Slows slop nearby and protects the Box from fire",
+	{name = "Lawn Sprinkler", block = World.SPRINKLER, cost = {scrap = 5}, hp = 80, use = 2, turret = true, tip = "2 power. Slows slop nearby",
 		parts = [[1, Vector3(.05, .5, 0), Vector3(0, .25, 0), Color("3f9a55")], [0, Vector3(.6, .05, .05), Vector3(0, .52, 0), _S, Vector3(0, 0, 8)], [0, Vector3(.5, .04, .5), Vector3(0, .03, 0), Color("3f9a55")]]},
 	{name = "Lecture Laser", block = World.LASER, rarity = 2, cost = {scrap = 20}, hp = 120, use = 10, turret = true, tip = "10 power. Slow, huge range. Hunts siege engines",
 		parts = [[1, Vector3(.05, .8, 0), Vector3(0, .4, 0), _S], [1, Vector3(.07, .8, 0), Vector3(0, .85, -.1), _B, Vector3(90, 0, 0)], [2, Vector3(.1, .1, .1), Vector3(0, .85, -.52), Color("ff3a3a")]]},
@@ -67,6 +67,10 @@ static var LIST: Array = _fill([
 		parts = [[0, Vector3(.85, .5, .55), Vector3(0, .3, 0), _W], [0, Vector3(.55, .36, .02), Vector3(-.1, .3, -.28), _B], [0, Vector3(.1, .3, .02), Vector3(.3, .3, -.28), _S]]},
 	{name = "Disco Ball", block = World.DISCO, rarity = 1, cost = {scrap = 10}, hp = 80, use = 4, turret = true, glow = Color("ff9ae0"), tip = "4 power. Everyone nearby has to dance",
 		parts = [[1, Vector3(.04, .9, 0), Vector3(0, .45, 0), _B], [2, Vector3(.5, .5, .5), Vector3(0, 1.0, 0), Color("cfd6e8")]]},
+	{name = "Potato Cannon", block = World.POTATO, start = true, cost = {scrap = 8, wood = 4}, hp = 220, tip = "E to man it, then aim and click. Long range. Each shot uses 1 stone",
+		parts = [[0, Vector3(.7, .2, .7), Vector3(0, .12, .05), _WOOD], [1, Vector3(.24, .1, 0), Vector3(-.38, .24, .1), _B, Vector3(0, 0, 90)], [1, Vector3(.24, .1, 0), Vector3(.38, .24, .1), _B, Vector3(0, 0, 90)], [1, Vector3(.13, 1.1, 0), Vector3(0, .58, -.25), _W, Vector3(-72, 0, 0)], [1, Vector3(.2, .4, 0), Vector3(0, .45, .25), _W, Vector3(-72, 0, 0)], [1, Vector3(.15, .06, 0), Vector3(0, .74, -.74), _R, Vector3(-72, 0, 0)]]},
+	{name = "Patio Trebuchet", block = World.LOBBER, rarity = 1, cost = {wood = 14, scrap = 8}, hp = 240, turret = true, tip = "No power. Lobs 1 stone at siege works up to 48 m away, over walls",
+		parts = [[0, Vector3(.1, 1.0, .1), Vector3(-.3, .5, 0), _WOOD], [0, Vector3(.1, 1.0, .1), Vector3(.3, .5, 0), _WOOD], [0, Vector3(.8, .1, .9), Vector3(0, .06, 0), _WOOD], [0, Vector3(.08, .08, 1.7), Vector3(0, 1.05, .15), _WOOD, Vector3(-32, 0, 0)], [0, Vector3(.4, .35, .35), Vector3(0, .6, -.5), _S], [0, Vector3(.45, .06, .4), Vector3(0, 1.45, .85), _G, Vector3(-32, 0, 0)]]},
 	# Support
 	{name = "Work Light", block = World.LIGHT, start = true, cost = {scrap = 2}, hp = 50, use = 2, tip = "2 power. See what is coming"},
 	{name = "Jukebox", block = World.JUKEBOX, rarity = 1, cost = {scrap = 10, wood = 6}, hp = 200, use = 4, glow = Color("ffae5a"), tip = "4 power. Players nearby attack 25% faster",
@@ -81,6 +85,8 @@ static var LIST: Array = _fill([
 		parts = [[0, Vector3(.5, .4, .4), Vector3(0, .2, 0), _B], [1, Vector3(.02, 1.0, 0), Vector3(-.15, .8, 0), _S, Vector3(0, 0, 12)], [1, Vector3(.02, 1.0, 0), Vector3(.15, .8, 0), _S, Vector3(0, 0, -12)], [0, Vector3(.4, .02, .4), Vector3(0, .9, 0), Color("c9ccd2")]]},
 	{name = "Ham Radio", block = World.RADIO, cost = {scrap = 5}, hp = 80, use = 1, tip = "1 power. Reveals the next wave's theme early",
 		parts = [[0, Vector3(.7, .4, .4), Vector3(0, .2, 0), _WOOD], [1, Vector3(.08, .02, 0), Vector3(-.2, .22, -.21), _W, Vector3(90, 0, 0)], [1, Vector3(.08, .02, 0), Vector3(.2, .22, -.21), _W, Vector3(90, 0, 0)], [1, Vector3(.012, .9, 0), Vector3(.28, .8, .1), _S, Vector3(0, 0, -10)]]},
+	{name = "Vuvuzela", block = World.HORN, cost = {scrap = 6}, hp = 100, tip = "E sounds the charge: 15 seconds of speed, toughness and heavy melee for the whole team",
+		parts = [[1, Vector3(.04, .8, 0), Vector3(0, .4, 0), _S], [1, Vector3(.05, .7, 0), Vector3(0, .85, 0), Color("e0862a"), Vector3(80, 0, 0)], [1, Vector3(.14, .12, 0), Vector3(0, .92, -.38), Color("e0c234"), Vector3(80, 0, 0)]]},
 ])
 static var _by_block := {}
 

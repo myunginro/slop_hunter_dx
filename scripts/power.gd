@@ -43,6 +43,8 @@ func add(i: int, kind: int) -> void:
 	if kind == World.LADDER or kind == World.GATE:
 		node.rotation.y = _face_wall(i, kind)
 	add_child(node)
+	node.scale = Vector3.ONE * .3
+	node.create_tween().tween_property(node, "scale", Vector3.ONE, .28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var m := {kind = kind, info = info, node = node, on = info.use == 0 and kind != World.GEN, want = kind == World.REACTOR, fill = 0.0, head = null, lamp = null, cool = 0.0, home = node.position.y}
 	if kind == World.SENTRY:
 		var head := MeshInstance3D.new()
@@ -74,6 +76,14 @@ func _face_wall(i: int, kind: int) -> float:
 		if b > World.TRUNK and b <= World.RUIN or (b != World.AIR and b <= World.BEDROCK and kind == World.LADDER):
 			return side[1] + (PI / 2 if kind == World.GATE else 0.0)
 	return 0.0
+
+
+## A little squash, so machines feel pressed.
+func nudge(i: int) -> void:
+	if machines.has(i):
+		var n: Node3D = machines[i].node
+		n.scale = Vector3(1.12, .85, 1.12)
+		n.create_tween().tween_property(n, "scale", Vector3.ONE, .3).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 
 func remove(i: int) -> void:
@@ -115,6 +125,9 @@ func use(i: int, fuel: int) -> int:
 		return 0
 	if m.kind == World.REACTOR:
 		m.want = not m.want
+		return 0
+	if m.kind == World.HORN and Game.inst.horn_t <= 0:
+		Game.inst.rally.rpc(centre(i))
 		return 0
 	if m.kind != World.GEN:
 		return 0
@@ -238,13 +251,15 @@ func _act(i: int, m: Dictionary, g: Game, boost: float) -> void:
 			var e := _nearest(g, from, 20, true)
 			if e:
 				g.machine_fx.rpc(i, e.chest(), 0)
+				e.blame(i)
 				g.hurt_enemy(e, int(15 * boost))
 		World.TENNIS:
 			m.cool = .8
 			var e := _nearest(g, from, 18, true)
 			if e:
 				g.machine_fx.rpc(i, e.chest(), 1)
-				e.pct = mini(250, e.pct + 8)
+				e.blame(i)
+				e.add_pct(8)
 				e.knock((e.position - from).normalized() * 9 + Vector3.UP * 4)
 				g.hurt_enemy(e, int(6 * boost))
 		World.GLOBE:
@@ -274,8 +289,6 @@ func _act(i: int, m: Dictionary, g: Game, boost: float) -> void:
 			m.cool = .8
 			for e: Enemy in _around(g, from, 7):
 				e.slow = 1.2
-			if g.burning and from.distance_to(g.box_pos) < 7:
-				g.burn -= 5
 		World.LASER:
 			m.cool = 2.4
 			var best: Enemy = null
@@ -284,6 +297,7 @@ func _act(i: int, m: Dictionary, g: Game, boost: float) -> void:
 					best = e
 			if best:
 				g.machine_fx.rpc(i, best.chest(), 4)
+				best.blame(i)
 				g.hurt_enemy(best, int(85 * boost))
 		World.MICROWAVE:
 			m.cool = .5
@@ -296,6 +310,23 @@ func _act(i: int, m: Dictionary, g: Game, boost: float) -> void:
 				e.stun = 1.1
 			if not crowd.is_empty():
 				g.machine_fx.rpc(i, from + Vector3.UP, 5)
+		World.LOBBER: # siege works first, then the farthest crowd
+			m.cool = 1.0
+			if g.stash.stone < 1:
+				return
+			var best: Enemy = null
+			var score := 0.0
+			for e: Enemy in _around(g, from, 48):
+				var d := e.position.distance_to(from)
+				var s := d + (100.0 if e.foe.siege else 0.0)
+				if d > 10 and s > score and (e.foe.siege or e.foe.mass > 1 or d < 34):
+					score = s
+					best = e
+			if best:
+				m.cool = 5.0
+				g.stash.stone -= 1
+				g.machine_fx.rpc(i, best.chest(), 6)
+				g.lob_at(from + Vector3.UP, best.position + Vector3.UP * .5, int(130 * boost), true)
 		World.VENDING:
 			m.cool = 1.0
 			for p: Player in g.players.values():
