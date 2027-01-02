@@ -7,27 +7,35 @@ const FILE := "user://tips.cfg"
 
 ## id, title, text, check (true once the player has done it; empty = timed)
 var _lessons: Array = [
-	["move", "GETTING AROUND", "WASD to move, Shift to sprint, Space twice to double jump.", func(g: Game, me: Player) -> bool: return me.position.distance_to(g.box_pos) > 9],
-	["forage", "FORAGE", "Grab glowing supplies with E. Chop trees with the pickaxe for wood. Close supplies run out, so go farther each time.", func(g: Game, _me: Player) -> bool: return g.taken > 0],
-	["wall", "BUILD WALLS", "Q opens build mode. Pick with 1-9 or the wheel, click to place. Protect the book tower: lose every box and the run ends.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK) or g.built.has(World.BRICK)],
-	["dig", "DIG IN", "Hit the ground with the pickaxe to carve trenches and tunnels. Slop falls in and has to climb out. Aim for the glowing spot for double speed. Look for circuit boards, tar and gold underground.", func(g: Game, _me: Player) -> bool: return g.stash.dirt >= 6],
-	["gen", "MAKE POWER", "Place a Gas Generator, then press E on it to pour in fuel. It gives 20 power.", func(g: Game, _me: Player) -> bool: return g.power.supply > 0],
-	["use", "USE POWER", "Machines within 9 m wire themselves together. Add a Sentry (6 power) or a Work Light (2).", func(g: Game, _me: Player) -> bool: return g.power.demand > 0],
-	["signal", "SIGNAL (pink bar)", "Generators are loud. High Signal means bigger waves, nastier slop, shorter breaks and a faster Singularity. Press E on a generator to go quiet."],
+	["move", "GETTING AROUND", "WASD to move, Shift to sprint, Space twice to double jump.", func(g: Game, me: Player) -> bool: return me.position.distance_to(g._start) > 9 or g.stacks != null],
+	["map", "FIND A HOME", "The team's books are on your back. Press M for the map and look for a good place: near loot, with few ways in. The dots show how good the loot is.", func(g: Game, me: Player) -> bool: return g.stacks != null or not g.place_at(me.position).is_empty()],
+	["base", "SET THE BOOKS DOWN", "Hold T where the base should be. It needs open sky and level ground. Press E on a friend to give them the books instead. When the clock runs out, the pile goes wherever you stand.", func(g: Game, _me: Player) -> bool: return g.stacks != null],
+	["forage", "FORAGE", "Grab supplies with E and chop trees with the pickaxe for wood. Bands of slop roam the map, and new ones come back after a few minutes.", func(g: Game, _me: Player) -> bool: return g.taken > 0],
+	["keep", "GROW THE PILE", "Books, RAM, graphics cards, art and rescued experts go on your back. Walk them to the pile. They are never spent: having enough of them unlocks upgrades. But a better pile draws more slop.", func(g: Game, _me: Player) -> bool: return g.hoard.values().any(func(n: int) -> bool: return n > 0) or g.books > Game.BOOKS],
+	["wall", "BUILD WALLS", "Q takes out your wrench. Pick a piece with 1-9 or by scrolling, R turns it, click to mark it out. Keep clicking to hammer it together. Hold right click to take things apart.", func(g: Game, _me: Player) -> bool: return g.built.has(World.PLANK)],
+	["better", "MAKE IT LAST", "Aim at a wall with the wrench and press F to upgrade it: scrap wood, brick, car doors, firewall, concrete. Hit damaged pieces to mend them.", func(g: Game, _me: Player) -> bool: return g.built.has(World.BRICK)],
+	["high", "BUILD UP", "Everything has weight. Floors hang off walls, pillars and beams; get up with stairs or ladders. A yellow outline means it would fall: add a pillar or weld it with the Welding Torch.", func(g: Game, _me: Player) -> bool: return g.built.has(World.FLOOR0)],
+	["dig", "DIGGING IS WORK", "Dirt takes a shovel, and there is one somewhere close to where you started. After a metre or two you hit rock, and rock takes the pickaxe and a lot of time. Nothing gets through asphalt or concrete.", func(g: Game, _me: Player) -> bool: return g.stash.dirt >= 6],
+	["tower", "THE BOOK TOWER", "It runs on fuel. Press E next to it and pour some in. Lit, it gives 8 power to machines within 9 m, and everything on its three trees works.", func(g: Game, _me: Player) -> bool: return g.stacks != null and not g.stacks.owned.is_empty()],
+	["gen", "MAKE POWER", "Place a Gas Generator, then press E on it to pour in fuel. It gives 20 power.", func(g: Game, _me: Player) -> bool: return not g.power.active(World.GEN).is_empty()],
+	["use", "USE POWER", "Machines within 9 m wire themselves together, and Power Poles reach 24 m to the next one. Guns go first when power is short, and anything left over charges batteries. Aim the wrench at a turret and press F to improve it: it hits harder, and draws more.", func(g: Game, _me: Player) -> bool: return g.power.demand > 0],
+	["ammo", "FEED THE GUNS", "Bullet turrets use little power but need ammo. Press E on one to top it up, or put an Ammo Pile within 12 m. Lasers and plasma need no ammo, only a lot of power.", func(g: Game, _me: Player) -> bool: return g.built.has(World.CACHE) or g.power.machines.values().any(func(m: Dictionary) -> bool: return m.info.mag > 0 and m.fill > m.info.mag * .6)],
+	["signal", "SIGNAL (pink bar)", "The tower and generators are loud. High Signal means bigger waves, nastier slop, shorter breaks and a faster Singularity. Press E on a generator to go quiet."],
 	["doom", "THE SINGULARITY (top bar)", "The AI improves itself all run long. Each stage makes slop tougher. When it fills, the final boss comes. Beat it to win."],
 	["port", "THE PORT ONE", "Press 2. Hits raise a slop's %, and higher % means it flies farther. Every third hit is a smash. Knock them into walls!", func(g: Game, _me: Player) -> bool: return g.enemies.values().any(func(e: Enemy) -> bool: return e.pct > 25)],
-	["stats", "COMPARE WEAPONS", "Hold Tab to see your weapons, gear and stats. In build mode it lists every blueprint you know."],
+	["stats", "YOUR STUFF", "Tab opens your inventory: compare, rearrange and drop things, or pick a blueprint. The slop does not wait while you look."],
 	["loot", "LOOT", "Open chests with E. Take what you like, or press X to leave it for a friend. Taller light means rarer."],
 	["battery", "SPARE POWER", "Car Batteries soak up extra power and keep the lights on when a generator runs dry. They are silent."],
 ]
 var _alerts := {
-	"wave": ["SLOP INCOMING", "They attack from the direction announced. Walkers break the weakest wall on their route, so leave one on purpose and guard it."],
-	"steal": ["STOP THIEF", "Slop grabs a box and runs. Take the thief down, pick up the box with E and carry it back to the tower. Blinking marks on the compass show where stolen books are."],
-	"brownout": ["BROWNOUT", "You are using more power than you make, so everything shut off. Add fuel, a generator or batteries."],
+	"wave": ["SLOP INCOMING", "Server racks fly in from the direction announced and drop troops. They shoot at anyone who comes close, but a wrecked rack drops nobody. Walkers break the weakest wall on their route, so leave one on purpose and guard it."],
+	"steal": ["STOP THIEF", "Slop grabs a box and runs. It is heading for a server rack. Take it down and carry the thing back to the pile. If it gets there, wreck the rack before it flies off. Blinking marks on the compass show where stolen books are."],
+	"dry": ["OUT OF AMMO", "A turret just clicked. Press E on it to load it from your own ammo, or build an Ammo Pile near it."],
+	"dark": ["THE TOWER WENT DARK", "All its upgrades stop until someone pours in more fuel. Press E next to it."],
+	"brownout": ["BROWNOUT", "You are using more power than you make. Comforts shut off first and guns last. Add fuel, a generator or batteries."],
 	"elite1": ["FINE-TUNED SLOP", "Gold and huge: more than twice the health. Raise its % and launch it."],
 	"elite2": ["OVERCLOCKED SLOP", "Red and much faster. Slow it down with walls."],
 	"elite3": ["OPEN-SOURCED SLOP", "Green: it releases two copies when it dies. Use splash or discs."],
-	"boss": ["THE HYPERSCALER", "It crushes straight through everything. Shoot it with all you have before it reaches the books."],
 }
 var _seen := {}
 var _now := ""

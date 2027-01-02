@@ -2,7 +2,7 @@ extends SceneTree
 ## Writes CONTENT.md from the game's data tables. Run after changing items, builds, foes or unlocks:
 ##   godot --headless --path . -s res://tools/catalog.gd
 
-const KINDS := {dig = "Tool", melee = "Melee", gun = "Gun", shot = "Projectile", cone = "Cone", apm = "Gun"}
+const KINDS := {dig = "Tool", melee = "Melee", gun = "Gun", shot = "Projectile", cone = "Cone", apm = "Gun", vape = "Taunt"}
 const SLOTS := {head = "Head", body = "Body", feet = "Feet", gadget = "Gadget (F key)"}
 var _out := PackedStringArray()
 
@@ -14,16 +14,18 @@ func _initialize() -> void:
 	_say("| Section | Count | Data lives in |\n|---|---|---|")
 	var weapons := Items.WEAPONS.filter(func(w: Dictionary) -> bool: return w.rarity >= 0)
 	for row: Array in [["Weapons", weapons.size(), "items.gd"], ["Gear", Items.GEAR.size(), "items.gd"], ["Knick-knacks", Items.KNACKS.size(), "items.gd"],
-			["Buildables", Builds.LIST.size(), "builds.gd"], ["Enemies", Foes.LIST.size(), "foes.gd"], ["Wave themes", Foes.THEMES.size(), "foes.gd"],
-			["Run modifiers", Foes.MODS.size() - 1, "foes.gd"], ["Unlocks", Unlocks.LOCKS.size(), "unlocks.gd"]]:
+			["Buildables", Builds.LIST.size(), "builds.gd"], ["Tower upgrades", Stacks.LIST.size(), "stacks.gd"], ["Enemies", Foes.LIST.size(), "foes.gd"], ["Wave themes", Foes.THEMES.size(), "foes.gd"],
+			["Run modifiers", Foes.MODS.size() - 1, "foes.gd"], ["Unlocks", Unlocks.LOCKS.size(), "unlocks.gd"], ["Roaming bands", Foes.BANDS.size(), "foes.gd"], ["Places", Architect.ABOUT.size() + Architect.SPECIALS.size() + Architect.LONERS.size(), "architect.gd"]]:
 		_say("| [%s](#%s) | %d | `scripts/%s` |" % [row[0], row[0].to_lower().replace(" ", "-"), row[1], row[2]])
 	_weapons()
 	_gear()
 	_knacks()
 	_builds()
+	_stacks()
 	_foes()
 	_waves()
 	_unlocks()
+	_places()
 	var f := FileAccess.open("res://CONTENT.md", FileAccess.WRITE)
 	f.store_string("\n".join(_out) + "\n")
 	f.close()
@@ -58,7 +60,7 @@ func _weapons() -> void:
 			continue
 		var ammo := "free" if w.ammo == 0 else ("%d per shot" % w.ammo if w.ammo_every == 1 else "%d per %d shots" % [w.ammo, w.ammo_every])
 		_row(["W%d" % i, "**%s**" % w.name, "Starter" if i <= Items.PISTOL else _rarity(Items.WEAPON, i, w), KINDS[w.kind], Items.dps(w),
-			"flies" if w.kind == "shot" else "%s m" % String.num(w.reach), ammo, w.special, w.tip])
+			"flies" if w.kind == "shot" else "-" if w.reach <= 0 else "%s m" % String.num(w.reach), ammo, w.special, w.tip])
 
 
 func _gear() -> void:
@@ -77,12 +79,22 @@ func _knacks() -> void:
 
 
 func _builds() -> void:
-	_head("Buildables", "*Starter* ones are known from the beginning. The rest are learned from blueprints each run.",
-		["ID", "Name", "Found", "Cost", "Health", "Power use", "Signal", "What it does"])
+	_head("Buildables", "*Starter* ones are known from the beginning. The rest are learned from blueprints each run, except *Found* ones: you come across the machine itself out in the world, carry it home and place it. Guns that take ammo start partly loaded; refill them with E or an Ammo Pile. Machines that shoot or make power can be improved three times with the wrench (F).",
+		["ID", "Name", "Found", "Cost", "Health", "Power use", "Ammo it holds", "Signal", "What it does"])
 	for i in Builds.LIST.size():
 		var b: Dictionary = Builds.LIST[i]
-		_row(["B%d" % i, "**%s**" % b.name, "Starter" if b.start else _rarity(Items.PLAN, i, b), Items.cost_text(b.cost),
-			"-" if b.block == World.FILL else b.hp, b.use if b.use else "-", "+%d" % b.loud if b.loud else "-", b.tip])
+		_row(["B%d" % i, "**%s**" % b.name, "On tall buildings" if b.hidden else "Found, " + Items.RARITY[b.rarity] if b.found else "Starter" if b.start else _rarity(Items.PLAN, i, b), "-" if b.found or b.hidden else Items.cost_text(b.cost) + (" a square" if b.upgrade else ""),
+			"-" if b.block == World.FILL or b.tool else b.hp, b.use if b.use else "-", b.mag if b.mag else "-", "+%d" % b.loud if b.loud else "-", b.tip])
+
+
+func _stacks() -> void:
+	_head("Tower upgrades", "Built at the book tower, for the whole team and for one run. They only work while the tower has fuel. *The pile must hold* things are never used up. Lit, the tower itself adds %d Signal and gives %d power." % [int(Stacks.LOUD), int(Stacks.OUTPUT)],
+		["ID", "Name", "Tree", "Needs first", "The pile must hold", "Cost", "Signal", "What it does"])
+	for i in Stacks.LIST.size():
+		var u: Dictionary = Stacks.LIST[i]
+		var up := Stacks.parent(i)
+		@warning_ignore("integer_division")
+		_row(["U%d" % i, "**%s**" % u.name, Stacks.TREES[i / 5].name, "-" if up < 0 else "U%d" % up, Items.cost_text(u.need) if u.need else "-", Items.cost_text(u.cost), "+%d" % u.loud if u.loud else "-", u.tip])
 
 
 func _foes() -> void:
@@ -90,9 +102,9 @@ func _foes() -> void:
 		["ID", "Name", "Health", "Speed", "Damage to you", "Damage to walls", "Cost", "Goes for", "Notices you", "Steals books", "Behavior and counter"])
 	for i in Foes.LIST.size():
 		var e: Dictionary = Foes.LIST[i]
-		if i == Foes.BOSS or e.siege: # these don't use the shared behavior or contact damage
+		if e.boss or e.siege or e.rack: # these don't use the shared behavior or contact damage
 			_row(["E%d" % i, "**%s**" % _name(e.name), e.hp, e.speed if i != Foes.CANNON and i != Foes.MILL else "-", "-", "-",
-				"-", "Books (eats them)" if i == Foes.BOSS else "Siege work", "-", "no", e.tip])
+				"-", "Books (boss)" if e.boss else "Carrying the wave" if e.rack else "Siege work", "-", "no", e.tip])
 		else:
 			_row(["E%d" % i, "**%s**" % _name(e.name), e.hp, e.speed, e.hit, e.smash, e.cost, _likes(i, e), "%d m" % e.sight if e.hate > 0 else "never", "yes" if e.grabs else "no", e.tip])
 	_say("\n**Elite versions** of most enemies appear as the Singularity grows: Fine-Tuned (bigger, 2.4x health), Overclocked (60% faster) and Open-Sourced (leaves copies when it dies).")
@@ -103,6 +115,9 @@ func _likes(i: int, e: Dictionary) -> String:
 		Foes.TREB: return "Your fort, from range"
 		Foes.ENGINEER: return "Building siege works"
 		Foes.INFLUENCER: return "Hyping other slop"
+		Foes.SPYWARE: return "Watching players"
+		Foes.PENTEST: return "Poles, power and guns, then books"
+		Foes.CONSULTANT: return "Directing other slop"
 	# Same rules as Enemy._think: some seek machines, some see players from afar, the rest want the books.
 	if e.fort > 1:
 		return "Machines"
@@ -127,6 +142,13 @@ func _waves() -> void:
 		for k: int in t.mix:
 			names["%s (E%d)" % [_name(Foes.LIST[k].name), k]] = true
 		_row(["T%d" % i, "**%s**" % _name(t.name), t.from, ", ".join(names.keys()), t.counter])
+	_head("Roaming bands", "Who you run into between places. Each place has one, and so do a few stretches of open country. Kill them all and new ones turn up 2 to 4 minutes later, where nobody can see it happen.", ["ID", "Name", "From loot level", "About how many", "Who"])
+	for i in Foes.BANDS.size():
+		var b: Dictionary = Foes.BANDS[i]
+		var who := {}
+		for k: int in b.mix:
+			who["%s (E%d)" % [_name(Foes.LIST[k].name), k]] = true
+		_row(["P%d" % i, "**%s**" % b.name, b.tier, "%d to %d" % [b.n, b.n + 2], ", ".join(who.keys())])
 	_head("Run modifiers", "Some runs get one \"patch note\" that changes a rule.", ["ID", "Name", "Effect"])
 	for i in range(1, Foes.MODS.size()):
 		_row(["M%d" % i, "**%s**" % _name(Foes.MODS[i].name), Foes.MODS[i].text])
@@ -137,6 +159,27 @@ func _unlocks() -> void:
 	for code: int in Unlocks.LOCKS:
 		@warning_ignore("integer_division")
 		_row(["%s%d **%s**" % [["", "W", "G", "K", "B"][code / 1000], code % 1000, Items.info(code).name], Unlocks.LOCKS[code][2]])
+
+
+func _places() -> void:
+	_head("Places", "Named areas on the map (M). The whole map is turned a random way each run, and the insides, loot and furniture change too. The buildings in the second table are dealt out anew every run: four of them downtown, and up to eight of the rest on their own in open country. Loot level 1 to 3 is the number of dots on the map: higher means rarer chests, and graphics cards only lie in level 3 or high up in level 2. Distance is from where you start.",
+		["ID", "Name", "Loot level", "Distance", "Loot spots", "What is there"])
+	var w := World.new()
+	w.generate(1999)
+	for i in w.places.size():
+		var p := w.places[i]
+		if not p.get("minor", false):
+			_row(["L%d" % i, "**%s**" % p.name, p.tier, "%d m" % roundi(Vector2(p.at.x - 256, p.at.z - 256).length()), p.spots.size(), Architect.ABOUT[p.name]])
+	w.free()
+	_say("")
+	_cols(["ID", "Building", "Where", "Storeys", "Always has for the pile"])
+	for i in Architect.SPECIALS.size() + Architect.LONERS.size():
+		var own := i >= Architect.SPECIALS.size()
+		var it: Dictionary = Architect.LONERS[i - Architect.SPECIALS.size()] if own else Architect.SPECIALS[i]
+		var has := {}
+		for k: int in it.holds:
+			has[k] = has.get(k, 0) + 1
+		_row(["S%d" % i, "**%s**" % it.name, "Open country" if own else "Downtown or open country", it.n, ", ".join(has.keys().map(func(k: int) -> String: return "%s x%d" % [Items.PROPS[k].plural, has[k]])) if has else "-"])
 
 
 func _rarity(category: int, i: int, d: Dictionary) -> String:

@@ -5,10 +5,12 @@ uniform sampler2D broad : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float plain = 0.0; // 1 on meshes without vertex colours
 varying vec3 wp;
 varying vec3 wn;
+varying vec2 more; // asphalt, red sand
 
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	more = UV * (1.0 - plain);
 }
 
 float tri(sampler2D t, vec3 p, vec3 w) {
@@ -31,6 +33,16 @@ void fragment() {
 	float d = clamp(max(smoothstep(0.1, 0.24, slope), weights.y * 1.5) + smoothstep(0.62, 0.72, b * 0.7 + a * 0.35), 0.0, 1.0);
 	float r = clamp(max(smoothstep(0.42, 0.6, slope), weights.x * 1.3), 0.0, 1.0);
 	vec3 base = mix(mix(grass, dirt, d), rock, r);
+	// Red rock: bands of colour that follow the height, like layers of old mud.
+	float band = fract(wp.y * 0.23 + b * 0.5);
+	vec3 red = mix(vec3(0.30, 0.135, 0.075), vec3(0.46, 0.27, 0.155), smoothstep(0.2, 0.5, band) - smoothstep(0.7, 0.9, band));
+	red = mix(red, vec3(0.42, 0.29, 0.18), smoothstep(0.75, 0.95, n.y)) * (0.55 + detail * 0.9);
+	base = mix(base, red, clamp(more.y * 1.3, 0.0, 1.0));
+	// Roads: tar with cracks, and dust in the corners.
+	float crack = smoothstep(0.035, 0.0, abs(a - 0.47)) * step(0.5, b);
+	vec3 tarmac = vec3(0.075, 0.075, 0.08) * (0.65 + detail * 0.7) * (1.0 - crack * 0.7);
+	tarmac = mix(tarmac, dirt, smoothstep(0.56, 0.75, b) * 0.6);
+	base = mix(base, tarmac, smoothstep(0.35, 0.65, more.x) * (1.0 - smoothstep(0.25, 0.5, slope)));
 	vec2 vein = clamp(COLOR.ba * (1.0 - plain) * 1.4, 0.0, 1.0);
 	float relic = vein.x * vein.y;
 	float traces = smoothstep(0.55, 0.62, fract((wp.x + wp.z) * 2.3) * 0.5 + a * 0.5);

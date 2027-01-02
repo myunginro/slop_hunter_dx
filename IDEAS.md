@@ -88,12 +88,13 @@ Ten are described in [DESIGN.md](DESIGN.md#holdouts-the-people-ai-is-replacing),
 |---|---|---|---|---|
 | | | | | |
 
-## Maps
+## Maps and buildings
+
+These have their own page: [MAPS.md](MAPS.md). It covers Downtown, The Peninsula and Granite Valley, plus the buildings inside them. Older map ideas without a write-up yet:
 
 | Name | Character | Twist | Status | From |
 |---|---|---|---|---|
-| Analog City | Bombed-out ruins of the old world | Video stores and arcades, vertical platforming, best loot | idea | plan |
-| San Francisco | Tech hub on steep hills | Robotaxis, campuses, fog | idea | plan |
+| Analog City | Bombed-out ruins of the old world | Video stores and arcades, vertical platforming, best loot. Its buildings now fit any map (P1 to P8) | idea | plan |
 | The Data Center | Endless server aisles | Cut its power to weaken waves | idea | plan |
 | The Backrooms | Humming yellow halls that shift | Poor sightlines, scarce materials | idea | plan |
 

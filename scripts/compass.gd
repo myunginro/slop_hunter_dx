@@ -22,6 +22,15 @@ func _bearing(to: Vector3) -> float:
 	return atan2(to.z - me.position.z, to.x - me.position.x)
 
 
+## The pile, or before there is one, whoever carries it.
+func _home() -> Vector3:
+	return g.box_pos if g.stacks or not g.players.has(g.holder) else g.players[g.holder].position
+
+
+func _far() -> bool:
+	return me.position.distance_to(_home()) > 3
+
+
 func _draw() -> void:
 	if g == null or me == null or not is_instance_valid(me):
 		return
@@ -31,7 +40,7 @@ func _draw() -> void:
 		var x := _at(i * TAU / 24)
 		if absf(x) < .48:
 			var px := WIDTH * (.5 + x)
-			if i % 6 == 0 and absf(x - _at(_bearing(g.box_pos))) * WIDTH < 15 and me.position.distance_to(g.box_pos) > 3:
+			if i % 6 == 0 and absf(x - _at(_bearing(_home()))) * WIDTH < 15 and _far():
 				continue # the tower's mark goes here
 			elif i % 6 == 0:
 				draw_string(font, Vector2(px - 6, 22), ["E", "S", "W", "N"][i / 6], HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
@@ -42,16 +51,18 @@ func _draw() -> void:
 		_mark(g.threat.dir, Color("ff4fb0"), 7 + sin(t) * 1.5, true)
 	for e: Enemy in g.works():
 		_mark(_bearing(e.position), Color("ff6a4a") if e.pct >= 100 else Color("ffcf6a"), 5, false)
-	if me.position.distance_to(g.box_pos) > 3:
-		_mark(_bearing(g.box_pos), Color("58c8ff"), 7, false)
+	if _far():
+		_mark(_bearing(_home()), Color("58c8ff"), 7, false)
 	# Stolen and dropped books blink.
 	var blink := Color(.6, .9, 1, .5 + .5 * sin(Time.get_ticks_msec() * .012))
 	for e: Enemy in g.enemies.values():
+		if e.kind == Foes.RACK:
+			_mark(_bearing(e.position), Color("ff4fb0"), 6, false)
 		if e.carrying:
 			_mark(_bearing(e.position), blink, 6, true)
-	for p: Dictionary in g.props.values():
-		if p.kind == Items.BOOKS:
-			_mark(_bearing(p.node.position), blink, 4, false)
+	for id: int in g.loose:
+		if g.props.has(id):
+			_mark(_bearing(g.props[id].node.position), blink, 4, false)
 
 
 ## Marks off the strip sit at its edge, so you know which way to turn.

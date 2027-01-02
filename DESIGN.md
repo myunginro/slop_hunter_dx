@@ -20,18 +20,25 @@ The game is ironic. It is, itself, a slop app, and it knows it.
 
 Playable on one map, solo or co-op. The data tables are the source of truth: `items.gd` (weapons, gear, knick-knacks), `builds.gd` (buildables), `foes.gd` (enemies, wave themes, run modifiers), `unlocks.gd` (permanent unlocks).
 
-- **Loot:** 26 weapons, 25 pieces of gear in 4 slots, 23 stacking knick-knacks, 4 rarities. Crates and dug-up relics drop them. You carry 6 weapons.
-- **Building:** 40 buildables. A run starts with the basics and learns the rest from blueprints, so every fort is different.
-- **Digging:** trenches, tunnels and refilling. Weak spots double your speed. Veins of junk, tar and relics are buried around the map.
+- **Start:** you arrive with ten boxes of books on the party leader's back and 5 minutes to find a home for them. See [Choosing a home](#choosing-a-home).
+- **Loot:** 33 weapons, 25 pieces of gear in 4 slots, 23 stacking knick-knacks, 4 rarities. Crates and dug-up relics drop them. You carry 6 weapons. Tab opens the inventory to compare, rearrange and drop them. Nine machines cannot be built, only found: a Wi-Fi router, a firewall appliance, a museum Tesla coil and so on. Carry them home and place them.
+- **Building:** 76 buildables. A run starts with the basics and learns the rest from blueprints, so every fort is different. See [Building](#building).
+- **Digging:** hard work, on purpose. Dirt takes a shovel, which you have to find. A metre or two down there is rock almost everywhere, and rock takes the pickaxe and much longer. Some small hills are dirt all through. Nothing handheld gets through asphalt or concrete. Weak spots double your speed. Veins of junk, tar and relics are buried around the map.
 - **Siege:** from wave 3, Forward Deployed Engineers may build and repair works outside sentry range. The Hallucination Cannon shells your machines and walls, the Scaling Tower lets slop jump your wall, and the Content Mill prints more slop. The wave continues while they stand, for up to 3 minutes. Answer with the Potato Cannon (manned, known from the start) or Patio Trebuchet (automatic), or sally out: hits from up close do 2.5x damage and wrecks drop crates. The Vuvuzela gives the whole team a 15 second charge.
-- **Horde:** 19 enemies and 3 siege works, in 11 wave themes. Each theme names its counter 25 seconds ahead, or straight away with a Ham Radio. Themes never repeat back to back.
-- **Book tower:** 10 boxes. Slop grabs one each and runs; 58 m out it is gone. Kill the thief, pick the box up (you can carry 3) and walk it home. Explosions knock boxes loose, and the boss eats them. After a wave, a lost box may turn up in a far ruin. Losing them all ends the run.
+- **Horde:** 28 enemies, server racks, 2 bosses and 3 siege works, in 18 wave themes. See [Where they come from](#where-they-come-from). Each theme names its counter 25 seconds ahead, or straight away with a Ham Radio. Themes never repeat back to back.
+- **Bosses:** each run ends with either the Hyperscaler or the Visionary, a giant AI CEO. The Visionary also drops in, weaker, every 6th wave. It stomps out a shockwave you have to jump, lays off nearby slop to heal, and pivots into a charge.
+- **Book tower:** a pile that grows. Slop grabs one thing at a time and runs for the nearest server rack. Kill the thief and walk it home, or wreck the rack before it leaves. Explosions knock boxes loose, and the boss eats them. Losing every box of books ends the run.
+- **Tower upgrades:** the tower runs on fuel, powers machines nearby and has 25 upgrades in five trees. See [The book tower](#the-book-tower).
 - **Minds:** about once a second each enemy weighs the books, nearby players, turrets and machines, using its kind's priorities (`MINDS` in `foes.gd`) plus its own nerve. Hurting one makes it angry at you, anger fades, and it gives up on anyone it cannot reach. Only some of a crowd will chase the same player. Hits have a visible wind-up.
-- **Map:** 256 m across, with ruins in three rings. Farther ruins are bigger and hold better loot.
+- **Map:** 512 m across and 64 m tall, with 13 named places and about a dozen more that change each run. The whole map is turned a random way. See [The Old World](#the-old-world).
+- **Exploring:** the open land has only basics. Chests, weapons, art, people and parts lie inside places, and places refill a little between waves, never near a player. Ropes hang down the sides of most tall buildings: look down and hold W to rappel, look up to climb, slowly.
+- **Map screen:** a small map in the corner turns with you. M opens the full one with every place named.
 - **Feedback:** things open, pop, fly and burst instead of vanishing. Chests show what you found on a card: take it or leave it. The HUD uses icons, and a compass marks the tower, stolen books and siege works.
+- **Settings:** Esc, or from the main menu. Window or fullscreen, every resolution the screen has room for, and VSync.
+- **Sandbox:** from the main menu. A grey grid with platforms, every weapon, endless ammo and one of every enemy standing still. B opens the building creator. They respawn, and nothing counts toward unlocks.
 - **Variety:** some runs get a "patch note" that changes one rule. Milestones permanently add items to the loot pool.
 
-Different from the plan below, for now: the Zero-Day eats machines but does not turn turrets or split, and Prompt Bros, survivors, Holdouts and the other maps are not built.
+Different from the plan below, for now: the Zero-Day eats machines but does not turn turrets or split, and Prompt Bros, playable survivors and the other maps are not built. Rescued experts are a simple version of Holdouts: they count for the pile but have no job yet.
 
 ## Pillars
 
@@ -64,21 +71,49 @@ The two sides should look like they were made by different species.
 
 A run:
 
-1. **Drop in.** Open terrain, basic tools, and the book tower.
-2. **Between waves.** Forage, build, craft, refuel. Small roaming groups keep trips tense.
+1. **Arrive.** Basic tools, and the books on someone's back. Explore, then choose a home.
+2. **Between waves.** Forage, build, craft, refuel, and bring things home for the pile. Roaming bands keep trips tense, and a loud base draws stragglers.
 3. **Wave.** The horde attacks from announced directions. New enemy types are teased one wave ahead.
 4. **Final siege.** When the Singularity bar fills. Beat the boss to win.
 5. **Endless mode.** Optional, after a win.
+
+### Choosing a home
+
+- The party leader carries the books. E on a teammate hands them over, and whoever has them decides.
+- Hold T to set them down. The spot needs open sky and level ground, so never indoors. A ring shows whether it will do.
+- When the 5 minutes run out, the pile goes wherever the carrier stands, or to the nearest spot with open sky.
+- After that it stays. The first wave comes 3 minutes later.
+
+### The pile
+
+Books, RAM, vacuum tubes, hard drives, graphics cards, art and rescued experts are **kept, never spent**. You carry them home on your back (up to 12 points of weight; a box of books is 4, a graphics card 3, an expert walks) and drop them off by walking up to the pile.
+
+- **Having enough of them allows upgrades**, for the tower and for turrets. The upgrade itself still costs wood, stone or scrap.
+- **Together they make the base score.** A higher score means bigger waves, more Signal and more stragglers.
+- **They can be stolen**, one at a time. Experts stay put.
 
 ### Losing the books
 
 | Stage | What happens | How to stop it |
 |---|---|---|
 | Grab | Slop at the tower takes a box | Walls, traps, killing it first |
-| Getaway | It runs for the edge with the box overhead | Kill it; the box drops |
+| Getaway | It runs for the nearest server rack | Kill it; the box drops |
+| Uploaded | The box is inside the rack | Wreck the rack. It waits 25 seconds after the wave if it has something aboard, then it is gone for good |
 | Loose | A dropped box lies there until someone takes it | Get there before other slop does |
 
 The run ends only when every box is gone. Dead players come back after a "CONTINUE?" countdown, or sooner if a teammate revives them.
+
+## The book tower
+
+The thing you protect is also the heart of the base. Under the boxes sit an old home server and a wood stove.
+
+- **Feed it.** It starts cold. Press E next to it to pour in fuel. Lit, it gives 8 power to anything wired within 9 m, so a first sentry needs no generator. More load burns more fuel.
+- **Keep it lit.** Out of fuel, every upgrade stops until someone refuels it. You can also put it out on purpose to go quiet.
+- **Upgrade it.** Supplies pay for upgrades, and the pile has to hold enough books, parts, art or experts first. See [The pile](#the-pile).
+- **Five trees.** Boiler Room (power), Front Desk (guarding the books), Tool Library (building and supplies), Break Room (the team), Machine Room (turrets and the Singularity). Each has a root and two branches of two, so there is always a choice about what to go looking for.
+- **Louder.** The fire adds Signal, and the strongest upgrades add more.
+- **You can see it.** Every upgrade adds a cabinet to the stack behind the boxes.
+- Upgrades last for the run. They are listed in [CONTENT.md](CONTENT.md#tower-upgrades).
 
 ## Signal
 
@@ -97,7 +132,7 @@ A bar across the top of the screen tracks the AI improving itself: Autocomplete,
 
 - It always climbs. High Signal makes it climb up to about twice as fast.
 - Each stage makes slop tougher and buffed variants more common.
-- When it fills, the Hyperscaler arrives with the next wave. Beating it wins the run.
+- When it fills, the final boss (the Hyperscaler or the Visionary) arrives with the next wave. Beating it wins the run.
 
 | Variant | Effect |
 |---|---|
@@ -107,21 +142,21 @@ A bar across the top of the screen tracks the AI improving itself: Autocomplete,
 
 ## Power
 
-| Source | Upkeep | Signal | Catch |
-|---|---|---|---|
-| Hand crank / exercise bike | A player | Tiny | Occupies a teammate |
-| Solar panels | None | Low | Daytime only, fragile |
-| Car batteries | Recharge or swap | None | Storage only |
-| Gas generator | Fuel runs | High | Loud, explodes |
-| Stolen reactor | Rare coolant | Extreme | Meltdown |
+| Source | Power | Upkeep | Signal | Catch |
+|---|---|---|---|---|
+| The book tower | 8, up to 46 | Fuel | Low, grows with upgrades | Goes dark without fuel |
+| Exercise bike | 12 | A player | None | Occupies a teammate |
+| Backyard Windmill | 9 to 18 | None | None | Best on high ground |
+| Solar panel | 7 | None | None | Daytime only, fragile |
+| Gas generator | 20 | Fuel | High | Loud, explodes |
+| Steam Engine | 38 | 1 wood every 3 seconds | High | Eats the forest |
+| Stolen reactor | 90 | None | Extreme | Meltdown |
 
-| Tier | Runs |
-|---|---|
-| Low | Lights, radio, ammo press, health vending machine |
-| Medium | Sentries, electric floors, chainsaw traps |
-| High | Tesla coils, mounted railguns, shields |
-
-- **Stolen GPUs** consume power. They unlock auto-aim and advanced crafting, and attract the most slop of anything you can own.
+- **Who gets it first.** What is made runs the machines. Anything left over charges batteries. When there is too little, comforts stop first and turrets last.
+- **Poles.** Machines within 9 m wire themselves together. Power Poles (wood and scrap) reach 24 m to the next pole and 11 m to a machine.
+- **Guns eat ammo, lasers eat power.** Bullet turrets use 1 or 2 power but need rounds: E tops one up from your pocket, and an Ammo Pile (ammo plus scrap) feeds everything within 12 m. An Ammo Press fills the pile. Lasers, plasma and the Tesla coil need no ammo and a great deal of power.
+- **Marks.** F with the wrench improves a turret or a generator, three times. Each mark adds damage, range, rate of fire and turning speed, or output, and 60% more draw for turrets. Later marks need a better pile.
+- **Reasons to want more.** Shields, a slowing firewall, a fridge that makes medkits, espresso, a photocopier that copies supplies, and a rig that turns spare power into scrap.
 - **Flamethrower traps** burn fuel, so they compete with your generators.
 - **Walls, spikes, lava, mines and handheld weapons** never need power. A blackout is a crisis, not an instant loss.
 - Power moves through cables. No conveyor belts.
@@ -135,7 +170,7 @@ A bar across the top of the screen tracks the AI improving itself: Autocomplete,
 | Fuel | Garages, gas stations, robotaxis | Generators, flamethrowers |
 | Ammo and parts | Shops, drops, ammo press | Guns |
 | Health packs | Pharmacies, vending machines | Healing |
-| Rare gear | Deep ruins, bosses, supply drops | Homage weapons, blueprints |
+| Rare gear | Inside places, bosses, supply drops | Homage weapons, blueprints |
 
 ## Arsenal
 
@@ -175,6 +210,21 @@ An entire desktop computer strapped to your chest: beige tower, CRT, mechanical 
 | Free Trial Launcher | 90s internet discs | Ricocheting CDs |
 | Nokiyeah 3310 | Indestructible phones | Grenade that survives; pick it up again |
 | Super Soak'd | 90s water toys | Slows bots |
+
+### Building
+
+Forts are made of shaped pieces, never blocks. They snap to the hidden grid, and the ground levels itself to meet them so nothing hovers.
+
+- **Wrench.** Build mode holds a wrench. Click marks a piece out as a see-through plan, more blows hammer it together, and friends can help. R turns it. Holding right click loosens a piece bit by bit and pays back its full cost. Blows also mend damage.
+- **Tiers.** Walls, firing slits, ramps, stairs, scaffolds and floors start as scrappy barricades. F upgrades them in place: brick, car doors on a steel frame, firewall, and concrete once its blueprint is found. Pillars go from wood to steel to concrete, beams from wood to steel.
+- **Houses.** Half walls for windows and balconies, saloon doors that only people can use, pitched roofs, and the Garden Shed: a whole 5 m room in one go, made to be stacked.
+- **Old walls.** Floors, beams and walls can hang off any building that was already there. Those buildings never fall, but everything in them can be broken through, and furniture and wrecks break up into wood or scrap.
+- **Up.** Stairs or ladders, then floors hung level with the tops of walls, pillars and beams, then the next storey on top.
+- **Gravity.** Everything has weight. A piece with nothing under it hangs off its neighbours, and each joint can only take so much bending. Everything above any level must keep its center of gravity over what carries it. Too much weight crushes what is at the bottom. Trouble creaks for a moment, then falls, hurting whatever is underneath; half the materials come back.
+- **Materials.** Scrap wood is light and weak. Brick carries a lot but snaps if it sticks out. Car doors and steel reach farthest. Firewall is tough and burns what attacks it. Concrete is toughest and heaviest, and carries the most.
+- **Welding Torch.** 1 scrap welds a piece to everything it touches, so it reaches much farther. Holding it shows strain from green to red. Plans can be welded before they are built. A yellow outline means the piece would fall.
+- **Obstacles.** Bollards, tank traps and concrete barricades stop siege towers, which have to grind through them.
+- Slop and digging can undermine a fort: no ground, no wall.
 
 ### Tools and buildables
 
@@ -252,6 +302,21 @@ Some Holdouts can become playable after you rescue them, which links exploring t
 | Cut power | **Scraper** | Buried cables, backups |
 | Hack | **The Zero-Day**: see below | Kernel Hacker, unpowered defenses |
 
+### Where they come from
+
+- **Server racks.** Each wave, one to four of them fly in and hover about 48 m from the pile, dropping troops. They shoot at anyone within 32 m, faster up close. A wrecked rack drops nobody else, spills parts, and gives back whatever was stolen into it.
+- **Bands.** Every place has a group roaming it, and so do stretches of open country. They hunt on sight and leave the base alone unless they wander into it. Two to four minutes after you wipe one out, another appears where no player can see it happen.
+- **Stragglers.** Between waves, slop turns up around the base in ones and twos. The louder and richer the base, the more often, and sometimes a whole band joins in.
+
+### The clever ones
+
+| Enemy | How it decides |
+|---|---|
+| **Dataset Goblin** | Finds a way to the pile that stays out of turret range. Only climbs for the last few metres |
+| **Pen Tester** | Waits for a crowd, switches off the pole or generator that the most turrets depend on, then the turrets, then takes books. Goes back to a rack for repairs once |
+| **Strategy Consultant** | Looks at the base and directs everyone near it: rush if nobody is home, split up and go around if there are many turrets, otherwise heal and push |
+| **Doomscroller** | Does not decide anything. Slow, tough and numerous |
+
 ### The Zero-Day
 
 An AI cyberattack in the form of an enormous blob of pop-ups, stolen passwords and glitching code.
@@ -277,17 +342,40 @@ An AI cyberattack in the form of an enormous blob of pop-ups, stolen passwords a
 
 ## Maps
 
-All maps share one 1 m block grid, so digging, building and breaching work everywhere.
+All maps share one 1 m block grid, so digging, building and breaching work everywhere. Write-ups, buildings and interiors are in [MAPS.md](MAPS.md).
 
 | Map | Character | Twist |
 |---|---|---|
-| **Blocklandia** | Block-game pastiche | Open terrain, pure fort building. First map. |
-| **Analog City** | Bombed-out ruins of the old world | Video stores and arcades, vertical platforming, best loot |
-| **San Francisco** | Tech hub on steep hills | Robotaxis, campuses, fog |
+| **The Old World** | Hills, a gorge, red canyons, a city, a dam | Put together differently every run. The map we have |
+| **The Peninsula** | Endless sun, suburbs, glass headquarters, billboards everywhere | It never gets dark, and live billboards raise Signal |
+| **Granite Valley** | Lush park: cliffs, waterfall, river, giant trees | The river is power, a barrier and a flood |
+| **Downtown, After the Pivot** | Post-apocalyptic San Francisco | Fog, steep streets, rooftops as roads |
 | **The Data Center** | Endless server aisles | Cut its power to weaken waves |
 | **The Backrooms** | Humming yellow halls that shift | Poor sightlines, scarce materials |
 
-The last two need map streaming and harder pathfinding, so they come last.
+### The Old World
+
+You arrive on open hills in the middle. [CONTENT.md](CONTENT.md#places) lists the places.
+
+- **Turned.** Each run turns the whole map by a random quarter, so the city may be north one time and west the next. Landmarks keep their places relative to each other.
+- **Dealt.** Downtown's twelve lots are shuffled: six towers, a garage, a square, and four of ten special buildings. A library, a school, a game store, a cinema, a museum, a clinic and so on. What is not downtown may stand alone in the country, next to motels, farms and a radio station.
+- **Specials hold something for the pile.** Libraries and schools have books, museums art, game stores parts.
+- **Made up.** The hills, the insides of buildings, the furniture, the wrecks and the loot change every run too.
+- **Lay of the land, before turning:** the city, the power station, the gas station and houses to the east. A gorge with a bridge to the prison and the army base to the west. The lake and dam to the north. The open-pit mine and the slot canyons to the south.
+- **Risk:** the best places are 130 to 210 m from the middle. Settling near one makes its loot easy and everything else far.
+- **Water:** the lake and river can be swum. Slow going, no fighting chance.
+- **Dark:** caves, mines and the dam get no daylight, so your torch comes on.
+
+**Made-up buildings.** Most buildings come from one generator, `maker.gd`, so the insides change every run. It takes a lot, a number of storeys and a style, plus:
+
+- **Loot:** quality (0 to 3), amount, which kinds, and where it hides: everywhere, better higher up, far from the door, or mostly in one windowless strongroom.
+- **Look:** a shape (plain, corner missing, front court, stepping back as it rises, or any outline made of rectangles), and wear, from new to collapsed.
+
+Sixteen styles so far: offices, flats, house, shops, library, arcade, workshop, barracks, cabin, school, game store, cinema, museum, clinic, motel, barn. A style decides walls, window rhythm, roof, and which rooms go on the ground, in the middle and at the top. Rooms decide their furniture and what loot suits them. Furniture never blocks a door, a stair or a route, so every room and all loot can be walked to. The same seed gives the same building.
+
+To design one, open the sandbox, press B, move the sliders, then use *Copy recipe* and paste it into `architect.gd`. To add a style or a room, add a row to `STYLES` or `ROOMS`. To add a named building, add one to `SPECIALS` or `LONERS` in `architect.gd`.
+
+`atlas.gd` shapes the land, `architect.gd` puts up the buildings and places the loot, `decor.gd` holds furniture and landmarks, and `world_map.gd` draws the map.
 
 ## Technical plan
 
@@ -307,10 +395,25 @@ The last two need map streaming and harder pathfinding, so they come last.
 ## Build order
 
 1. **Tech test.** 2 players, 100 enemies, breakable blocks, walking, climbing and flying. *Pass: smooth on a mid-range PC. Fail: reconsider the engine.*
-2. **Fun test.** Blocklandia, foraging, ammo, gas generator, batteries, lights, one sentry, Signal, 4 enemies, 5 weapons including the Port One. *Pass: "one more generator?" starts arguments.*
+2. **Fun test.** One map, foraging, ammo, gas generator, batteries, lights, one sentry, Signal, 4 enemies, 5 weapons including the Port One. *Pass: "one more generator?" starts arguments.*
 3. **Siege.** Burrowers, bombers, more power tiers, the RSA Breaker, the Kernel Hacker and the Zero-Day.
-4. **Steam.** Invites, Analog City, more Holdouts, the APM Rig, progression.
-5. **Later.** Remaining maps, eras and bosses.
+4. **Readable combat.** See below.
+5. **Steam.** Invites, the first new map, more Holdouts, progression.
+6. **Later.** Remaining maps, eras and bosses.
+
+### Roadmap: readable combat
+
+**Noted, not started.** Fighting slop up close should feel like a souls-like: clear attacks you can learn, dodge and punish.
+
+- **Attack animations.** Every enemy gets its own, in three parts: a wind-up you can read from its silhouette, the strike, and a recovery where it is open.
+- **Patterns to learn.** Two or three moves per enemy, with fixed timing. Mix-ups come from which move, never from random delays. Bosses get longer strings and a new phase.
+- **Hitboxes.** Damage comes from the moving fist, tail or ram, only during the strike. Being near is no longer enough, so stepping aside or jumping works.
+- **Hurtboxes.** Separate body parts instead of one box per enemy, so where you hit matters.
+- **Different weaknesses.** By body part (a Thought Leader's microphone, a Titan's wallet) and by damage type (burning, shock, blunt, blast). Armor that shrugs off one and hates another.
+- **Hurt animations.** A flinch for small hits, a stagger for big ones, and a knockdown when its guard breaks, which leaves it wide open.
+- **Fair in a crowd.** Only a few slop attack one player at a time, and wind-ups have a sound so you can react to what is behind you.
+
+Today slop has a short shared wind-up and then hits anyone still close. Each enemy is one rigid model with one box, so this needs jointed models first. Attack timing has to travel over the network, so guests see the same wind-up the host does.
 
 ## Homage rules
 

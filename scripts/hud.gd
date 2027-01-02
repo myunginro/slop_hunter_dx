@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Menu, readouts and messages.
 
 signal solo
+signal sandbox
 signal host
 signal join
 
@@ -16,6 +17,7 @@ var tips: Tips
 var card: LootCard
 
 var _play: Control
+var _run_only: Array[Control] = [] # hidden in the sandbox
 var _wave: Label
 var _next: HBoxContainer
 var _next_key := ""
@@ -31,11 +33,13 @@ var _banners: Array = [] # [title, subtitle, color] waiting their turn
 var _banner_t := 0.0
 var _signal: ProgressBar
 var _books: Dictionary
+var _stove: Dictionary
 var _load: HBoxContainer # books on your back
-var _load_n := 0
+var _load_key := ""
 var _pains: Array = [] # [where the hit came from, seconds left]
 var _doom: ProgressBar
 var _boss: ProgressBar
+var consent: ConsentWall
 var _hp: ProgressBar
 var _shield: ProgressBar
 var _chips := {} # supply name -> {box, label, value}
@@ -50,8 +54,16 @@ var _gadget: Control
 var _gadget_key := -2
 var _pain: TextureRect
 var _pain_t := 0.0
-var _stats: PanelContainer
-var _stats_text: RichTextLabel
+const Inventory := preload("res://scripts/inventory.gd")
+var inventory: Inventory
+const Creator := preload("res://scripts/creator.gd")
+var creator: Creator
+const TowerMenu := preload("res://scripts/tower_menu.gd")
+var tower: TowerMenu
+const WorldMap := preload("res://scripts/world_map.gd")
+var chart: WorldMap
+const Settings := preload("res://scripts/settings.gd")
+var settings: Settings
 
 
 ## The crosshair. Flashes when you hit something, and pulses on the beat for the Plastic Guitar.
@@ -96,6 +108,8 @@ func _init() -> void:
 	_wave = _plain("", 20)
 	top.add_child(_wave)
 	_books = _chip(top, "books")
+	_stove = _chip(top, "stove")
+	_run_only.append_array([_compass, top])
 	_signal = _bar(Color("ff4fb0"), 92, "SIGNAL")
 	_boss = _bar(Color("ff3b30"), 106, "THE HYPERSCALER")
 	_next = _row(_play, .5, 0, 138)
@@ -116,23 +130,19 @@ func _init() -> void:
 	_bottom()
 	card = LootCard.new()
 	_play.add_child(card)
+	consent = ConsentWall.new()
+	_play.add_child(consent)
 	tips = Tips.new()
 	_play.add_child(tips)
 	tips.position = Vector2(16, 150)
-	_stats = PanelContainer.new()
-	_stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var paper := StyleBoxFlat.new()
-	paper.bg_color = Color(.08, .08, .1)
-	paper.set_content_margin_all(18)
-	_stats.add_theme_stylebox_override("panel", paper)
-	_stats_text = RichTextLabel.new()
-	_stats_text.bbcode_enabled = true
-	_stats_text.fit_content = true
-	_stats_text.custom_minimum_size = Vector2(1080, 0)
-	_stats_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_stats.add_child(_stats_text)
-	_play.add_child(_stats)
-	_stats.hide()
+	chart = WorldMap.new()
+	_play.add_child(chart)
+	creator = Creator.new()
+	_play.add_child(creator)
+	inventory = Inventory.new()
+	_play.add_child(inventory)
+	tower = TowerMenu.new()
+	_play.add_child(tower)
 	menu = CenterContainer.new()
 	menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(menu)
@@ -140,18 +150,30 @@ func _init() -> void:
 	v.custom_minimum_size.x = 380
 	v.add_theme_constant_override("separation", 10)
 	menu.add_child(v)
-	_label(v, 46, Control.PRESET_CENTER).text = "SLOP HUNTER DX"
+	var logo := TextureRect.new()
+	logo.name = "GameLogo"
+	logo.texture = preload("res://assets/branding/slop-hunter-dx-logo-v2.png")
+	logo.custom_minimum_size = Vector2(420, 280)
+	logo.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(logo)
 	_label(v, 16, Control.PRESET_CENTER).text = "fun test. this game is a slop app."
 	name_box = LineEdit.new()
 	name_box.text = "Player %d" % randi_range(2, 99)
 	v.add_child(name_box)
 	_button(v, "Solo", solo.emit)
+	_button(v, "Sandbox: try every weapon", sandbox.emit)
 	_button(v, "Host co-op", host.emit)
 	ip_box = LineEdit.new()
 	ip_box.text = "127.0.0.1"
 	v.add_child(ip_box)
 	_button(v, "Join this address", join.emit)
+	settings = Settings.new()
+	_button(v, "Settings", settings.open)
 	status = _label(v, 16, Control.PRESET_CENTER)
+	add_child(settings)
 	_play.hide()
 
 
@@ -305,7 +327,7 @@ func _bottom() -> void:
 	_play.add_child(left)
 	_pin(left, 0, 1, 14, -14)
 	_power = _chip(left, "power")
-	for k: String in ["wood", "stone", "dirt", "scrap", "fuel"]:
+	for k: String in ["expert", "art", "ram", "tube", "drive", "gpu", "wood", "stone", "dirt", "scrap", "fuel"]:
 		_chips[k] = _chip(left, k)
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 5)
@@ -364,6 +386,7 @@ func _doom_bar() -> void:
 		c.offset_bottom = 26
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_play.add_child(c)
+		_run_only.append(c)
 		var t := Label.new()
 		t.text = Game.TIERS[i] if Game.TIERS[i].length() < 22 else "SELF-IMPROVING"
 		t.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -374,6 +397,7 @@ func _doom_bar() -> void:
 	_doom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_doom.custom_minimum_size.y = 26
 	_play.add_child(_doom)
+	_run_only.append(_doom)
 	_doom.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_doom.offset_bottom = 26
 
@@ -407,6 +431,12 @@ func _button(parent: Node, text: String, action: Callable) -> void:
 func playing(yes: bool) -> void:
 	menu.visible = not yes
 	_play.visible = yes
+	inventory.hide()
+	creator.hide()
+	tower.hide()
+	settings.hide()
+	for c in _run_only:
+		c.visible = Game.inst.sandbox == null
 
 
 func toast(text: String, icon: Variant = null) -> void:
@@ -457,12 +487,17 @@ func _refill(box: Container, with: Array) -> void:
 
 
 func refresh(g: Game, me: Player, dt: float) -> void:
-	tips.refresh(g, me, dt)
+	if g.sandbox:
+		tips.hide()
+	else:
+		tips.refresh(g, me, dt)
 	card.refresh(g, me, dt)
 	_compass.g = g
 	_compass.me = me
 	_compass.queue_redraw()
-	_show_stats(me)
+	inventory.refresh(g, me)
+	chart.refresh(g, me, dt)
+	tower.refresh(g, me)
 	_toast_t -= dt
 	_toast.modulate.a = clampf(_toast_t * 3, 0, 1)
 	_pain_t = maxf(0, _pain_t - dt * 1.4)
@@ -484,12 +519,7 @@ func refresh(g: Game, me: Player, dt: float) -> void:
 		var to: Vector3 = me.basis.inverse() * (p[0] - me.position)
 		_reticle.pains.append([Vector2(to.x, to.z).angle(), p[1]])
 	_reticle.queue_redraw()
-	var n: int = g.carried.get(me.peer, 0)
-	if n != _load_n:
-		_load_n = n
-		_refill(_load, range(n).map(func(_i: int) -> Control: return picture("books", 44)))
-		if n > 0:
-			_load.add_child(_plain("Carry it back to the tower" if n == 1 else "Carry them back to the tower", 17, Color("8fd0ff")))
+	_show_load(g, me)
 	_show_prompt(g.prompt(me) if me.alive else "")
 	if g.won:
 		_alarm.text = "THE BOOKS ARE SAFE. HUMANITY KEEPS ITS WEIRD LITTLE THINGS.\nWave %d.  %s" % [g.wave, "Enter: play again" if g.hosting else "Waiting for the host"]
@@ -499,6 +529,28 @@ func refresh(g: Game, me: Player, dt: float) -> void:
 		_alarm.text = "CONTINUE?"
 	else:
 		_alarm.text = ""
+
+
+## What is on your back, and how much more fits.
+func _show_load(g: Game, me: Player) -> void:
+	var mine: bool = g.phase == Game.ROAM and g.holder == me.peer and not g.sandbox
+	var pack := {}
+	if g.carried.get(me.peer, 0) > 0:
+		pack.books = g.carried[me.peer]
+	pack.merge(g.haul.get(me.peer, {}))
+	var key := str([pack, mine])
+	if key == _load_key:
+		return
+	_load_key = key
+	var show: Array = []
+	if mine:
+		show.append_array([picture("books", 44), _plain("The books are on your back.   Hold T: start your base here", 17, Color("8fd0ff"))])
+	for k: String in pack:
+		for n: int in pack[k]:
+			show.append(picture(k, 44))
+	if not pack.is_empty():
+		show.append(_plain("%d / %d  take it to the pile" % [g.heft(me.peer), Game.BACK] if g.stacks else "%d / %d  for the pile" % [g.heft(me.peer), Game.BACK], 17, Color("8fd0ff")))
+	_refill(_load, show)
 
 
 func _show_banner(dt: float) -> void:
@@ -522,12 +574,18 @@ func _show_top(g: Game) -> void:
 	_doom.value = g.doom
 	_boss.visible = is_instance_valid(g.boss) and not g.over
 	if _boss.visible:
+		_boss.get_node("Tag").text = g.boss.foe.name
 		_boss.value = 100.0 * g.boss.hp / (g.boss.max_hp if g.hosting else 255)
-	_wave.text = "Wave %d in %d:%02d" % [g.wave + 1, int(g.timer) / 60.0, int(g.timer) % 60] if g.phase == Game.PREP else "WAVE %d    %d left" % [g.wave, g.remaining]
+	_wave.text = "Set the books down within %d:%02d" % [int(g.timer) / 60.0, int(g.timer) % 60] if g.phase == Game.ROAM else "Wave %d in %d:%02d" % [g.wave + 1, int(g.timer) / 60.0, int(g.timer) % 60] if g.phase == Game.PREP else "WAVE %d    %d left" % [g.wave, g.remaining]
 	_signal.value = g.signal_level
 	_signal.visible = g.signal_level > 1
-	_count(_books, g.books, "%d/%d" % [g.books, Game.BOOKS])
+	_count(_books, g.books, "%d   Base %d" % [g.books, g.score()] if g.stacks else "%d" % g.books)
 	_books.label.modulate = Color("ff6a4a") if g.books <= 3 else Color.WHITE
+	_stove.box.visible = g.stacks != null
+	if g.stacks:
+		var on := g.stacks.lit()
+		_stove.label.text = "%d%%" % ceili(g.stacks.fill) if on else "out"
+		_stove.label.modulate = Color.WHITE if on and g.stacks.fill > 20 else Color("ff6a4a")
 	# Portraits of what is coming. Names and counters are in the wave banner.
 	var key: String = str(g.threat.get("mix", [])) + str(g.phase) if g.phase == Game.PREP and not g.threat.is_empty() else ""
 	if key != _next_key:
@@ -558,10 +616,24 @@ func _show_prompt(text: String) -> void:
 
 
 func _show_bottom(g: Game, me: Player, dt: float) -> void:
-	for k: String in ["wood", "stone", "dirt", "scrap", "fuel"]:
-		_count(_chips[k], g.stash[k])
-	_count(_chips.ammo, me.ammo)
-	_chips.ammo.label.modulate = Color("ff6a4a") if me.ammo < 5 else Color.WHITE
+	for k: String in ["wood", "stone", "dirt", "scrap", "fuel", "ram", "tube", "drive", "gpu", "art", "expert"]:
+		var kept := Items.PART_NAMES.has(k)
+		var have: int = g.hoard[k] if kept else g.stash[k]
+		_count(_chips[k], have)
+		_chips[k].box.visible = have > 0 or not kept
+	var reserve_text := "∞" if g.sandbox else str(me.ammo)
+	if me.reload_capacity() > 0:
+		var loaded := me.loaded_rounds()
+		var count := "%d / %s" % [loaded, reserve_text]
+		if me.reload_progress() >= 0.0:
+			count += "   RELOADING"
+		elif me.reload_loadable() > 0:
+			count += "   R to reload"
+		_count(_chips.ammo, me.ammo + loaded * int(Items.WEAPONS[me.tool].ammo), count)
+		_chips.ammo.label.modulate = Color("ff6a4a") if loaded == 0 else Color.WHITE
+	else:
+		_count(_chips.ammo, me.ammo, reserve_text)
+		_chips.ammo.label.modulate = Color("ff6a4a") if me.ammo < 5 else Color.WHITE
 	var p := g.power
 	_power.box.visible = p.supply > 0 or p.demand > 0 or p.stored > 0
 	_power.label.text = "%d/%d" % [p.demand, p.supply] + ("  +%d" % p.stored if p.stored > 0 else "")
@@ -604,14 +676,16 @@ func _show_gadget(me: Player) -> void:
 func _show_slots(g: Game, me: Player) -> void:
 	var items: Array = [] # [icon key, number, selected, rarity color]
 	if me.building():
-		var at := g.known.find(me.tool - Player.BUILD)
+		var menu := Builds.menu(g.known)
+		var at := menu.find(me.tool - Player.BUILD)
 		for d in range(-3, 4):
-			var n := wrapi(at + d, 0, g.known.size())
-			var b: Dictionary = Builds.LIST[g.known[n]]
-			items.append(["b%d" % b.block, n + 1, d == 0, Color.WHITE if g.affordable(b.cost) else Color(.45, .4, .4)])
+			var n := wrapi(at + d, 0, menu.size())
+			var b: Dictionary = Builds.LIST[menu[n]]
+			items.append([Items.PLAN * 1000 + int(menu[n]), n + 1, d == 0, Color.WHITE if g.affordable(b.cost) else Color(.45, .4, .4)])
 	else:
-		for n in me.bag.size():
-			items.append([1000 + me.bag[n], n + 1, me.bag[n] == me.tool, Color.WHITE])
+		var shown := me.shown_bag()
+		for n in shown.size():
+			items.append([1000 + shown[n], n + 1, shown[n] == me.tool, Color.WHITE])
 	var key := str(items)
 	if key == _slots_key:
 		return
@@ -642,62 +716,3 @@ func _show_slots(g: Game, me: Player) -> void:
 		var info: Dictionary = Builds.LIST[me.tool - Player.BUILD] if me.building() else Items.WEAPONS[me.tool]
 		_name.text = "%s\n%s" % [info.name, info.tip] if me.building() else info.name
 		_name_t = 3.0 if me.building() else 1.6
-
-
-func _show_stats(me: Player) -> void:
-	_stats.visible = Input.is_physical_key_pressed(KEY_TAB)
-	if not _stats.visible:
-		return
-	var t := _build_table(me) if me.building() else _weapon_table(me) + _gear_list(me)
-	_stats_text.text = t
-	_stats.reset_size()
-	_stats.position = (_play.size - _stats.size) * .5
-
-
-func _cells(row: Array, color: String) -> String:
-	var t := ""
-	for c: String in row:
-		t += "[cell padding=0,3,16,3][color=%s]%s[/color][/cell]" % [color, c]
-	return t
-
-
-func _weapon_table(me: Player) -> String:
-	var t := "[font_size=22]WEAPONS[/font_size]\n[table=8]" + _cells(["Weapon", "Damage", "Shots/s", "DPS", "Range", "Ammo", "Adds %", "Special"], "#ffcf6a")
-	for i in me.bag:
-		var w: Dictionary = Items.WEAPONS[i]
-		var p := me.power(w)
-		t += _cells([w.name, "%d" % (w.dmg * p) if w.hits == 1 else "%d x %d" % [w.dmg * p, w.hits], "%.1f" % (1.0 / w.rate), "%d" % (Items.dps(w) * p),
-			"%d m" % w.reach if w.kind != "shot" else "thrown", "%d" % w.ammo if w.ammo else "free", "+%d%%" % (w.pct * w.hits), w.special],
-			"#ffffff" if i == me.tool else "#" + Items.RARITY_COLOR[w.rarity].to_html(false))
-	return t + "[/table]\n"
-
-
-func _gear_list(me: Player) -> String:
-	var t := "\n[font_size=22]GEAR[/font_size]\n"
-	for slot: String in me.gear:
-		var i: int = me.gear[slot]
-		t += "%s: %s\n" % [slot.capitalize(), "[color=#%s]%s[/color]  %s" % [Items.RARITY_COLOR[Items.GEAR[i].rarity].to_html(false), Items.GEAR[i].name, Items.GEAR[i].tip] if i >= 0 else "[color=#777777]empty[/color]"]
-	if not me.knacks.is_empty():
-		t += "\n[font_size=22]KNICK-KNACKS[/font_size]\n"
-		var all := PackedStringArray()
-		for k: int in me.knacks:
-			all.append("[color=#%s]%s[/color] x%d" % [Items.RARITY_COLOR[Items.KNACKS[k].rarity].to_html(false), Items.KNACKS[k].name, me.knacks[k]])
-		t += ",  ".join(all)
-	return t
-
-
-## Three columns so every blueprint fits. The bottom of the screen explains the selected one.
-func _build_table(me: Player) -> String:
-	var g := Game.inst
-	var t := "[font_size=22]BLUEPRINTS  %d of %d[/font_size]\nCrates and relics teach new ones. Grey means you cannot afford it.\n\n[table=9]" % [g.known.size(), Builds.LIST.size()]
-	var rows := ceili(g.known.size() / 3.0)
-	for r in rows:
-		for col in 3:
-			var n := r + col * rows
-			if n >= g.known.size():
-				t += _cells(["", "", ""], "#ffffff")
-				continue
-			var b: Dictionary = Builds.LIST[g.known[n]]
-			var color := "#ffcf6a" if me.tool == Player.BUILD + g.known[n] else ("#ffffff" if g.affordable(b.cost) else "#77777d")
-			t += _cells([str(n + 1), b.name, Items.cost_text(b.cost)], color)
-	return t + "[/table]"

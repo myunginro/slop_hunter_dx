@@ -7,6 +7,7 @@ var w: Dictionary
 var mine := false
 var boom := 0.0
 var _bounces := 0
+var _hops := 0
 var _life := 3.0
 var _recent := {}
 
@@ -19,7 +20,7 @@ func setup(index: int, from: Vector3, v: Vector3, is_mine: bool, booming: bool) 
 	boom = w.boom if w.boom > 0 else (2.6 if booming else 0.0)
 	_life = w.life
 	var m := MeshInstance3D.new()
-	m.mesh = Models.disc() if index == Items.DISCS else Models.tool(index)
+	m.mesh = Models.disc() if index == Items.DISCS else (Models.from_parts("t%d" % index, w.throws) if w.throws else Models.tool(index))
 	m.scale = Vector3.ONE * .7 * w.size
 	add_child(m)
 
@@ -43,6 +44,8 @@ func _process(dt: float) -> void:
 			_recent[e.id] = Time.get_ticks_msec()
 			if w.boom <= 0:
 				g._me.land_hit(g, e, w, dir)
+			if _skip(g, e):
+				return
 			if boom > 0 or not w.pierce:
 				_end(g)
 				return
@@ -58,6 +61,27 @@ func _process(dt: float) -> void:
 		Sfx.at("ping", position, 1.0 + _bounces * .1)
 	else:
 		position += dir * go
+
+
+## Records skip from one target to the next.
+func _skip(g: Game, from: Enemy) -> bool:
+	if _hops >= w.hop:
+		return false
+	var next: Enemy = null
+	var near := 11.0
+	for e: Enemy in g.enemies.values():
+		var d := e.chest().distance_to(from.chest())
+		if e != from and d < near and not e.hidden() and not _recent.has(e.id):
+			near = d
+			next = e
+	if next == null:
+		return false
+	_hops += 1
+	position = from.chest()
+	vel = (next.chest() - position).normalized() * w.speed
+	_life = maxf(_life, 1.0)
+	Sfx.at("ping", position, 1.0 + _hops * .12)
+	return true
 
 
 func _end(g: Game) -> void:

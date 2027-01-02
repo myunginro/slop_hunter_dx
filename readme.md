@@ -4,7 +4,7 @@ Co-op fortress FPS about the last people who remember life before AI. This game 
 
 Open the folder in Godot 4.8 and press Play, or run `godot --path .`
 
-Everything in the game is listed in [CONTENT.md](CONTENT.md). Add your own ideas to [IDEAS.md](IDEAS.md).
+Everything in the game is listed in [CONTENT.md](CONTENT.md). Add your own ideas to [IDEAS.md](IDEAS.md), and places and maps to [MAPS.md](MAPS.md).
 
 See [DESIGN.md](DESIGN.md) for the plan. Co-op uses UDP port 19990 on the host.
 

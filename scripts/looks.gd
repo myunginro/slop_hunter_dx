@@ -6,6 +6,7 @@ static var _grass: ArrayMesh
 static var _trees := {}
 static var _bark: StandardMaterial3D
 static var _leaves: StandardMaterial3D
+static var _needles: StandardMaterial3D
 static var _sun: DirectionalLight3D
 static var _sky: ProceduralSkyMaterial
 static var _env: Environment
@@ -31,6 +32,117 @@ static func terrain() -> ShaderMaterial:
 	m.set_shader_parameter("fine", _noise(.05, 3))
 	m.set_shader_parameter("broad", _noise(.012, 8))
 	return m
+
+
+static var _world_mats: Array[Material] = []
+
+
+## What the chunk meshes are made of, in the Mesher's order.
+static func world_mats() -> Array[Material]:
+	if _world_mats.is_empty():
+		_world_mats = [terrain(), concrete(), concrete(), _old("poured"), _old("bricks"), _old("boards"), _old("sheet"), _old("ashlar"), _old("plaster"), _old("tiles"), _old("metal"), _old("mesh"), _old("glass")]
+	return _world_mats.duplicate()
+
+
+## Pale textures, tinted by vertex colour.
+static func _old(kind: String) -> StandardMaterial3D:
+	var m: StandardMaterial3D
+	match kind:
+		"glass":
+			m = StandardMaterial3D.new()
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.roughness = .1
+			m.metallic_specular = .8
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		"mesh": # chain link
+			var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+			for y in 64:
+				for x in 64:
+					var wire := (x + y) % 16 < 3 or posmod(x - y, 16) < 3
+					img.set_pixel(x, y, Color(.9, .9, .9, 1 if wire else 0))
+			img.generate_mipmaps()
+			m = StandardMaterial3D.new()
+			m.albedo_texture = ImageTexture.create_from_image(img)
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+			m.alpha_scissor_threshold = .3
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.uv1_triplanar = true
+			m.uv1_world_triplanar = true
+		_:
+			m = _painted(_coat.bind(kind), 3.0)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	return m
+
+
+static func _coat(x: int, y: int, g: float, kind: String) -> Array:
+	var tone := .84 + g * .24
+	var wear := smoothstep(.72, 1.0, g) * .7 # soft edged, and only in places
+	var high := .6
+	var line := false
+	var c := Color.WHITE
+	match kind:
+		"poured":
+			line = y % 64 < 1 or Vector2(x % 64 - 32, y % 64 - 20).length() < 1.6
+			c = c.lerp(Color("a3927c"), smoothstep(.3, .0, g) * .45) # damp
+		"bricks":
+			@warning_ignore("integer_division")
+			var row := y / 8
+			line = y % 8 < 1 or (x + (row % 2) * 8) % 16 < 1
+			@warning_ignore("integer_division")
+			tone *= .85 + .3 * float((((x + (row % 2) * 8) % 128) / 16 * 37 + row * 61) % 11) / 11.0
+		"boards":
+			line = y % 16 < 2
+			high = .9 - (y % 16) * .03
+			tone += sin(y * 1.7 + g * 12.0) * .03
+			c = c.lerp(Color("9a8870"), wear * .8) # paint worn off
+		"sheet":
+			high = .5 + .5 * sin(x * TAU / 16.0)
+			tone *= .8 + high * .25
+			c = c.lerp(Color("b06a3e"), wear)
+		"ashlar":
+			@warning_ignore("integer_division")
+			var row := y / 32
+			line = y % 32 < 2 or (x + (row % 2) * 32) % 64 < 2
+			@warning_ignore("integer_division")
+			tone *= .88 + .2 * float((((x + (row % 2) * 32) % 128) / 64 * 5 + row * 3) % 7) / 7.0
+		"plaster":
+			c = c.lerp(Color("a8927a"), wear)
+		"tiles":
+			line = x % 32 < 1 or y % 32 < 1
+			@warning_ignore("integer_division")
+			if (x / 32 + y / 32) % 2:
+				tone *= .86
+		"metal":
+			line = x % 16 < 2 or y % 32 < 2
+			c = c.lerp(Color("a8683e"), wear)
+	c = c * tone
+	return [c.darkened(.45) if line else c, .15 if line else clampf(high, 0, 1)]
+
+
+## Still water: a dull mirror with a slow ripple.
+static func water() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/water.gdshader")
+	m.set_shader_parameter("ripple", _noise(.03, 12))
+	return m
+
+
+## Sandbox floors and platforms.
+static func grid(base: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/grid.gdshader")
+	m.set_shader_parameter("base", base)
+	return m
+
+
+## The far ground and the sun, dressed for the sandbox or back to normal. set_night() restores the sun.
+static func studio(parent: Node, on: bool) -> void:
+	for far: MeshInstance3D in parent.get_tree().get_nodes_in_group("far"):
+		far.material_override = grid(Color("2b2e31")) if on else null
+	if on:
+		_sun.light_color = Color.WHITE
+		_sun.light_energy = 1.1
 
 
 ## paint(x, y, noise) returns [color, height 0..1]. One texture spans two metres.
@@ -199,6 +311,8 @@ static func _tree_materials() -> void:
 	_leaves.alpha_scissor_threshold = .4
 	_leaves.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_leaves.roughness = 1.0
+	_needles = _leaves.duplicate()
+	_needles.albedo_color = Color(.55, .74, .62)
 
 
 static func _limb(v: PackedVector3Array, n: PackedVector3Array, u: PackedVector2Array, from: Vector3, to: Vector3, r0: float, r1: float) -> void:
@@ -216,7 +330,7 @@ static func _limb(v: PackedVector3Array, n: PackedVector3Array, u: PackedVector2
 		u.append_array([Vector2(ua, 0), Vector2(ub, h), Vector2(ua, h), Vector2(ua, 0), Vector2(ub, 0), Vector2(ub, h)])
 
 
-## Variant 3 is a bare dead tree.
+## Variant 3 is a bare dead tree. 4 and up are pines.
 static func tree(variant: int) -> ArrayMesh:
 	if _trees.has(variant):
 		return _trees[variant]
@@ -230,6 +344,20 @@ static func tree(variant: int) -> ArrayMesh:
 	var lv := PackedVector3Array()
 	var ln := PackedVector3Array()
 	var lu := PackedVector2Array()
+	if variant > 3:
+		var tall := 9.0 + variant - 4
+		_limb(v, n, u, Vector3.ZERO, Vector3(0, tall, 0), .3, .04)
+		for k in 9:
+			var y := lerpf(2.2, tall - .5, k / 8.0)
+			var far := lerpf(2.3, .5, k / 8.0)
+			for b in 7:
+				var turn := Basis(Vector3.UP, TAU * b / 7 + k * .7) * Basis(Vector3.RIGHT, deg_to_rad(112))
+				_card(lv, lu, ln, Transform3D(turn, Vector3(0, y, 0)), far * .5, far, null)
+		var pine := ArrayMesh.new()
+		_surface(pine, v, n, u, _bark)
+		_surface(pine, lv, ln, lu, _needles)
+		_trees[variant] = pine
+		return pine
 	var p := Vector3.ZERO
 	var r := .3
 	for i in 5:
@@ -287,7 +415,7 @@ static func scenery(parent: Node3D) -> void:
 	_env.glow_intensity = .35
 	_env.fog_enabled = true
 	_env.fog_light_color = Color("b3aa97")
-	_env.fog_density = .0065
+	_env.fog_density = .0042
 	_env.fog_sky_affect = .45
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = .92
@@ -311,11 +439,13 @@ static func scenery(parent: Node3D) -> void:
 		plane.material = mat
 		far.mesh = plane
 		far.position = Vector3(r.get_center().x, World.EDGE_H - .02, r.get_center().y)
+		far.add_to_group("far")
 		parent.add_child(far)
 
 
 ## 0 = hazy afternoon, 1 = slop o'clock.
 static func set_night(n: float) -> void:
+	_dark = n
 	_sun.light_energy = lerpf(1.5, .22, n)
 	_sun.light_color = Color("ffdcae").lerp(Color("8fa8d8"), n)
 	_sky.sky_top_color = Color("6d7f8f").lerp(Color("0d1220"), n)
@@ -323,14 +453,33 @@ static func set_night(n: float) -> void:
 	_sky.ground_horizon_color = _sky.sky_horizon_color
 	_sky.ground_bottom_color = Color("57544c").lerp(Color("0c0c12"), n)
 	_env.fog_light_color = Color("b3aa97").lerp(Color("1d1a2a"), n)
-	_env.ambient_light_energy = lerpf(.9, 1.4, n)
+	_env.ambient_light_energy = lerpf(.9, 1.4, n) * (1.0 - _shade * .82)
+
+
+static var _dark := 0.0
+static var _shade := 0.0
+
+
+## Underground, daylight does not reach. 0 outside, 1 deep in a cave.
+static func set_shade(s: float) -> void:
+	if absf(s - _shade) > .01:
+		_shade = s
+		_env.ambient_light_energy = lerpf(.9, 1.4, _dark) * (1.0 - _shade * .82)
 
 
 ## Debris color when something is placed or broken.
 static func dust(block: int) -> Color:
+	match World.tier_of[block]:
+		1: return Color("b08a58")
+		2, 4: return Color("9a5340")
+		3: return Color("8a5a40")
 	match block:
 		World.PLANK, World.TRUNK, World.LADDER: return Color("b08a58")
 		World.BRICK, World.FIREWALL: return Color("9a5340")
 		World.PLATE: return Color("8a5a40")
 		World.RUIN: return Color("a8a294")
+	if block >= World.OLD and Mesher.SKINS.has(block):
+		return Color(Mesher.SKINS[block][1], 1)
+	if block == World.PROP:
+		return Color("7d6140")
 	return Color("8b9098")

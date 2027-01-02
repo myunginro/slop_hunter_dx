@@ -16,7 +16,7 @@ static func _mesh(key: Variant) -> Mesh:
 	if key is int:
 		return Models.loot(key)
 	match key:
-		"wood": return Models.tool(Player.BUILD)
+		"wood": return Models.planks()
 		"stone": return Models.prop(Items.ROCK)
 		"dirt": return Models.tool(Player.BUILD + 2)
 		"scrap": return Models.prop(Items.SCRAP)
@@ -25,7 +25,19 @@ static func _mesh(key: Variant) -> Mesh:
 		"hp": return Models.prop(Items.MEDKIT)
 		"power": return Models.machine(World.GEN)
 		"books": return Models.book_box()
+		"ram": return Models.prop(Items.RAM)
+		"tube": return Models.prop(Items.TUBE)
+		"drive": return Models.prop(Items.DRIVE)
+		"gpu": return Models.prop(Items.GPU)
+		"art": return Models.prop(Items.ART)
+		"expert": return Models.prop(Items.EXPERT)
+		"stove": return Models.stove(true)
+		"wrench": return Models.wrench()
+		"crate": return Models.prop(Items.CRATE)
+		"loot": return Models.prop(Items.LOOT)
 	var n := int(key.substr(1))
+	if key.begins_with("k"):
+		return Models.tool(Player.BUILD + n)
 	if key.begins_with("e"):
 		return Models.enemy(n)
 	for i in Builds.LIST.size():
